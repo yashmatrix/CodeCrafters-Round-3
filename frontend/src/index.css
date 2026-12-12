@@ -327,3 +327,5 @@ th { background: var(--surface-subtle); color: var(--muted); font-size: 11px; fo
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+.share-row select, .share-list textarea { background:#202226; color:#d8d6d1; border:1px solid #3a3d43; border-radius:8px; padding:8px; font:inherit; } .share-list textarea { width:100%; }
+.provenance { margin-top:16px; color:#d8d6d1; } .provenance details { border-top:1px solid #3a3d43; padding:8px 0; } .provenance summary { cursor:pointer; display:flex; gap:12px; justify-content:space-between; } .provenance small, .provenance p { color:#b4b2ad; } .provenance blockquote { margin:8px 0; padding-left:10px; border-left:2px solid #5b8fd6; }

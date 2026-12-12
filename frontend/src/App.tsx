@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
+import Provenance from './components/Provenance';
+import ShareAddons from './components/ShareAddons';
 import {
   AlertCircle,
   ArrowDownToLine,
@@ -736,6 +738,8 @@ function App() {
                   </div>
                 )}
 
+                {activeTab === 'brief' && <Provenance items={result.items} />}
+
                 {activeTab === 'list' && (
                   <div className="output-content">
                     <label className="sr-only" htmlFor="checklist-draft">Editable deliverables checklist</label>
@@ -749,6 +753,7 @@ function App() {
             {result && stage === 'share' && (
               <section className="card pane-card">
                 <div className="pane-heading"><h3>Share and export</h3></div>
+                <ShareAddons brief={briefDraft} checklist={checklistDraft} questions={questionsMarkdown(questions)} request={requestText} onRestore={(text) => { setRequestText(text); setStage('request'); }} />
                 <div className="share-list">
                   {[
                     { name: 'Project brief', file: 'brief', text: briefDraft },
