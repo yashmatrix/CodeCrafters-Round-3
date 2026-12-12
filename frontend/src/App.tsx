@@ -19,6 +19,7 @@ import {
 import { analyzeRequest, applyReply } from './lib/api';
 import FeatureCard from './components/FeatureCard';
 import StatusBadge from './components/StatusBadge';
+import StageNav, { type NextStep, type Stage, type StageEntry } from './components/StageNav';
 import type {
   AnalyzeResponse,
   ClientQuestion,
@@ -165,7 +166,8 @@ function App() {
   const [requestText, setRequestText] = useState('');
   const [projectType, setProjectType] = useState<ProjectType>('auto');
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
-  const [activeTab, setActiveTab] = useState<'brief' | 'list' | 'qs'>('brief');
+  const [activeTab, setActiveTab] = useState<'brief' | 'list'>('brief');
+  const [stage, setStage] = useState<Stage>('request');
   const [briefDraft, setBriefDraft] = useState('');
   const [checklistDraft, setChecklistDraft] = useState('');
   const [briefEdited, setBriefEdited] = useState(false);
@@ -183,10 +185,8 @@ function App() {
   const questions = result?.questions ?? [];
   const currentMarkdown = useMemo(() => {
     if (!result) return '';
-    if (activeTab === 'brief') return briefDraft;
-    if (activeTab === 'list') return checklistDraft;
-    return questionsMarkdown(questions);
-  }, [activeTab, briefDraft, checklistDraft, questions, result]);
+    return activeTab === 'brief' ? briefDraft : checklistDraft;
+  }, [activeTab, briefDraft, checklistDraft, result]);
 
   function replaceItems(items: EvidenceItem[], questionList?: ClientQuestion[]) {
     if (!result) return;
@@ -226,13 +226,14 @@ function App() {
     try {
       const response = await analyzeRequest(text.trim(), projectType);
       setResult(response);
+      setStage('review');
       setActiveTab('brief');
       setBriefDraft(briefFromItems(response.items));
       setChecklistDraft(checklistFromItems(response.items));
       setBriefEdited(false);
       setChecklistEdited(false);
       setRequestText(text.trim());
-      setTimeout(() => document.getElementById('review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+      setTimeout(() => document.getElementById('app')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not analyze this request.');
     } finally {
@@ -381,6 +382,14 @@ function App() {
     setError('');
     setNotice('');
     setActiveTab('brief');
+    setStage('request');
+  }
+
+  function goToStage(next: Stage) {
+    setStage(next);
+    setNotice('');
+    const workspace = document.getElementById('app');
+    if (workspace && workspace.getBoundingClientRect().top < 0) workspace.scrollIntoView({ block: 'start' });
   }
 
   function insertExample(value: string) {
@@ -425,6 +434,28 @@ function App() {
     return segments;
   }, [result]);
 
+  const openItems = result ? result.items.filter((item) => item.status !== 'Confirmed').length : 0;
+  const highPriority = questions.filter((question) => question.priority === 3).length;
+  const locked = !result;
+  const stages: StageEntry[] = [
+    { id: 'request', label: 'Request', status: result ? 'Analyzed' : 'Not analyzed yet', done: !locked },
+    { id: 'review', label: 'Review', status: locked ? 'Analyze first' : `${openItems} not confirmed`, count: openItems, locked, done: !locked && !openItems },
+    { id: 'questions', label: 'Questions', status: locked ? 'Analyze first' : `${questions.length} to ask or review`, count: questions.length, locked, done: !locked && !questions.length },
+    { id: 'brief', label: 'Brief', status: locked ? 'Analyze first' : 'Ready to check', locked },
+    { id: 'share', label: 'Share', status: locked ? 'Analyze first' : 'Copy or download', locked },
+  ];
+  const nextStep: NextStep | null = !result ? null : questions.length ? {
+    title: `Answer ${questions.length} open question${questions.length === 1 ? '' : 's'}`,
+    detail: `${highPriority} marked high priority.`,
+    action: 'Start answering',
+    stage: 'questions',
+  } : {
+    title: 'Check the brief',
+    detail: 'No open questions remain.',
+    action: 'Open brief',
+    stage: 'brief',
+  };
+
   return (
     <div className="app-shell">
       <nav className="top-nav">
@@ -451,7 +482,18 @@ function App() {
       </header>
 
       <main className="main-container">
-        <section className="card input-card" id="app">
+        <div className="workspace" id="app">
+          <StageNav stages={stages} active={stage} next={nextStep} onSelect={goToStage} />
+          <div className="stage-panel">
+            {stage === 'request' && (
+              <>
+                {result && (
+                  <div className="analyzed-banner">
+                    <p>This request was analyzed. Analyzing again replaces the items, questions and drafts.</p>
+                    <button type="button" onClick={() => goToStage('review')}>Back to Review</button>
+                  </div>
+                )}
+        <section className="card input-card">
           <div className="section-heading-row">
             <div>
               <span className="eyebrow">START WITH THE CLIENT’S WORDS</span>
@@ -494,9 +536,13 @@ function App() {
           {error && <div className="alert alert-error" role="alert"><AlertCircle size={17} /> {error}</div>}
           {notice && !result && <div className="alert alert-info" role="status">{notice}</div>}
         </section>
+              </>
+            )}
 
-        {result && (
-          <section id="review" className="review-section">
+            {result && notice && stage !== 'request' && <div className="alert alert-info review-notice" role="status"><CircleHelp size={16} /> {notice}</div>}
+
+            {result && stage === 'review' && (
+              <>
             <section className="card score-card" aria-label="Clarity and scope risk">
               <div className="score-heading">
                 <div><span className="eyebrow">READINESS SNAPSHOT</span><h2>Clarity and scope risk</h2></div>
@@ -522,8 +568,6 @@ function App() {
               </div>
               {result.notice && <p className="engine-notice">{result.notice}</p>}
             </section>
-
-            <div className="three-pane-grid">
               <section className="card pane-card original-pane">
                 <div className="pane-heading">
                   <div><span className="eyebrow">SOURCE</span><h3>Original request</h3></div>
@@ -550,7 +594,6 @@ function App() {
                 </div>
                 <p className="pane-footnote">Select a highlighted quote to jump to its item. Solid green underline = Confirmed; dashed amber underline = Unclear.</p>
               </section>
-
               <section className="card pane-card items-pane">
                 <div className="pane-heading">
                   <div><span className="eyebrow">REVIEW EACH POINT</span><h3>Items</h3></div>
@@ -614,39 +657,13 @@ function App() {
                   )) : <p className="empty-note">Nothing detected. Try a little more detail.</p>}
                 </div>
               </section>
+              </>
+            )}
 
-              <section className="card pane-card output-pane">
-                <div className="tabs" role="tablist" aria-label="Generated outputs">
-                  <button type="button" role="tab" aria-selected={activeTab === 'brief'} onClick={() => setActiveTab('brief')}><FileText size={15} /> Brief</button>
-                  <button type="button" role="tab" aria-selected={activeTab === 'list'} onClick={() => setActiveTab('list')}><ListChecks size={15} /> Checklist</button>
-                  <button type="button" role="tab" aria-selected={activeTab === 'qs'} onClick={() => setActiveTab('qs')}><MessageCircle size={15} /> Questions</button>
-                </div>
-                {((activeTab === 'brief' && briefEdited) || (activeTab === 'list' && checklistEdited)) && (
-                  <p className="team-note" role="status">You edited this by hand, so newer item changes are not included. Use “Reset to generated” to include them.</p>
-                )}
-                <div className="output-actions">
-                  <button className="mini-action" type="button" onClick={() => void copyCurrent()}><Copy size={14} /> {copied ? 'Copied ✓' : 'Copy'}</button>
-                  {activeTab !== 'qs' && <button className="mini-action" type="button" onClick={downloadCurrent}><ArrowDownToLine size={14} /> Download .md</button>}
-                </div>
-
-                {activeTab === 'brief' && (
-                  <div className="output-content">
-                    <div className="output-intro"><strong>Draft from confirmed facts only</strong><span>Anything unresolved stays under To be confirmed.</span></div>
-                    <label className="sr-only" htmlFor="brief-draft">Editable project brief</label>
-                    <textarea id="brief-draft" className="markdown-editor" value={briefDraft} onChange={(event) => { setBriefDraft(event.target.value); setBriefEdited(true); }} />
-                    {briefEdited && <button className="reset-draft" type="button" onClick={() => { setBriefDraft(briefFromItems(result.items)); setBriefEdited(false); }}><RotateCcw size={13} /> Reset to generated</button>}
-                  </div>
-                )}
-
-                {activeTab === 'list' && (
-                  <div className="output-content">
-                    <label className="sr-only" htmlFor="checklist-draft">Editable deliverables checklist</label>
-                    <textarea id="checklist-draft" className="markdown-editor" value={checklistDraft} onChange={(event) => { setChecklistDraft(event.target.value); setChecklistEdited(true); }} />
-                    {checklistEdited && <button className="reset-draft" type="button" onClick={() => { setChecklistDraft(checklistFromItems(result.items)); setChecklistEdited(false); }}><RotateCcw size={13} /> Reset to generated</button>}
-                  </div>
-                )}
-
-                {activeTab === 'qs' && (
+            {result && stage === 'questions' && (
+              <>
+                <section className="card pane-card">
+                  <div className="pane-heading"><h3>Questions for the client</h3><span className="pane-count">{questions.length} open</span></div>
                   <div className="question-list">
                     {questions.length > 0 ? <>
                       <button className="mini-action client-page-download" type="button" onClick={downloadClientPage}><ArrowDownToLine size={14} /> Download client page (.html)</button>
@@ -665,12 +682,7 @@ function App() {
                       ))}
                     </> : <div className="no-questions"><CheckCircle2 size={22} /><strong>No open questions</strong><span>Every checklist decision currently has an answer.</span></div>}
                   </div>
-                )}
-              </section>
-            </div>
-
-            {notice && <div className="alert alert-info review-notice" role="status"><CircleHelp size={16} /> {notice}</div>}
-
+                </section>
             <section className="card answer-card" ref={replySectionRef}>
               <div className="answer-heading">
                 <div><span className="eyebrow">CLOSE THE LOOP</span><h2>Answer-back loop</h2><p className="muted">Paste the client’s reply. Answers are matched to open questions, checked again, and added with the reply as the source.</p></div>
@@ -698,8 +710,66 @@ function App() {
                 </div>
               )}
             </section>
-          </section>
-        )}
+              </>
+            )}
+
+            {result && stage === 'brief' && (
+              <section className="card pane-card output-pane brief-pane">
+                <div className="tabs" role="tablist" aria-label="Generated outputs">
+                  <button type="button" role="tab" aria-selected={activeTab === 'brief'} onClick={() => setActiveTab('brief')}><FileText size={15} /> Brief</button>
+                  <button type="button" role="tab" aria-selected={activeTab === 'list'} onClick={() => setActiveTab('list')}><ListChecks size={15} /> Checklist</button>
+                </div>
+                {((activeTab === 'brief' && briefEdited) || (activeTab === 'list' && checklistEdited)) && (
+                  <p className="team-note" role="status">You edited this by hand, so newer item changes are not included. Use “Reset to generated” to include them.</p>
+                )}
+                <div className="output-actions">
+                  <button className="mini-action" type="button" onClick={() => void copyCurrent()}><Copy size={14} /> {copied ? 'Copied ✓' : 'Copy'}</button>
+                  <button className="mini-action" type="button" onClick={downloadCurrent}><ArrowDownToLine size={14} /> Download .md</button>
+                </div>
+
+                {activeTab === 'brief' && (
+                  <div className="output-content">
+                    <div className="output-intro"><strong>Draft from confirmed facts only</strong><span>Anything unresolved stays under To be confirmed.</span></div>
+                    <label className="sr-only" htmlFor="brief-draft">Editable project brief</label>
+                    <textarea id="brief-draft" className="markdown-editor" value={briefDraft} onChange={(event) => { setBriefDraft(event.target.value); setBriefEdited(true); }} />
+                    {briefEdited && <button className="reset-draft" type="button" onClick={() => { setBriefDraft(briefFromItems(result.items)); setBriefEdited(false); }}><RotateCcw size={13} /> Reset to generated</button>}
+                  </div>
+                )}
+
+                {activeTab === 'list' && (
+                  <div className="output-content">
+                    <label className="sr-only" htmlFor="checklist-draft">Editable deliverables checklist</label>
+                    <textarea id="checklist-draft" className="markdown-editor" value={checklistDraft} onChange={(event) => { setChecklistDraft(event.target.value); setChecklistEdited(true); }} />
+                    {checklistEdited && <button className="reset-draft" type="button" onClick={() => { setChecklistDraft(checklistFromItems(result.items)); setChecklistEdited(false); }}><RotateCcw size={13} /> Reset to generated</button>}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {result && stage === 'share' && (
+              <section className="card pane-card">
+                <div className="pane-heading"><h3>Share and export</h3></div>
+                <div className="share-list">
+                  {[
+                    { name: 'Project brief', file: 'brief', text: briefDraft },
+                    { name: 'Deliverables checklist', file: 'list', text: checklistDraft },
+                    { name: 'Client questions', file: 'qs', text: questionsMarkdown(questions) },
+                  ].map((doc) => (
+                    <div className="share-row" key={doc.file}>
+                      <strong>{doc.name}</strong>
+                      <button className="mini-action" type="button" onClick={() => { void copyText(doc.text); setNotice(`${doc.name} copied.`); }}><Copy size={14} /> Copy</button>
+                      <button className="mini-action" type="button" onClick={() => downloadFile(`briefready-${doc.file}.md`, doc.text)}><ArrowDownToLine size={14} /> Download .md</button>
+                    </div>
+                  ))}
+                  <div className="share-row">
+                    <strong>Client question page</strong>
+                    <button className="mini-action" type="button" disabled={!questions.length} onClick={downloadClientPage}><ArrowDownToLine size={14} /> Download .html</button>
+                  </div>
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
 
         <section id="how" className="how-section">
           <div className="feature-grid">
