@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import Provenance from './components/Provenance';
 import ShareAddons from './components/ShareAddons';
+import RequirementsReview, { type NewRequirement } from './components/RequirementsReview';
 import {
   AlertCircle,
   ArrowDownToLine,
@@ -182,6 +183,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState(false);
+  const [focusItem, setFocusItem] = useState<{ id: string; tick: number } | null>(null);
   const replySectionRef = useRef<HTMLDivElement | null>(null);
 
   const questions = result?.questions ?? [];
@@ -249,21 +251,100 @@ function App() {
     replaceItems(nextItems);
   }
 
-  function setItemStatus(item: EvidenceItem, nextStatus: Status) {
-    if (nextStatus === 'Confirmed') {
+  function saveItemEdit(item: EvidenceItem, rawLabel: string, nextStatus: Status) {
+    const label = rawLabel.trim();
+    if (!label) {
+      setNotice('A requirement needs a description.');
+      return false;
+    }
+    const labelChanged = label !== item.label;
+    const statusChanged = nextStatus !== item.status;
+    if (!labelChanged && !statusChanged) return true;
+    if (statusChanged && nextStatus === 'Confirmed') {
       const locked = item.flags.length > 0 || item.kind === 'missing' || item.kind === 'vague' || !item.quote;
       if (locked) {
         setNotice('This item cannot be auto-confirmed. Accept a suggested reading where available, or add a note recording the client’s confirmation.');
-        return;
+        return false;
       }
     }
-    updateItem(item.id, (current) => ({
-      ...current,
-      status: nextStatus,
+    updateItem(item.id, (current) => {
+      const next: EvidenceItem = { ...current, label, status: nextStatus, edited: true };
+      if (statusChanged && nextStatus === 'Confirmed') next.reason = 'Manually marked Confirmed after review; quote is present.';
+      // A reworded claim must be reviewed again before it counts as Confirmed.
+      if (labelChanged && nextStatus === 'Confirmed') {
+        next.status = 'Unclear';
+        next.flags = [{ type: 'fuzzy', message: 'Description edited after confirmation. Add a client confirmation note.' }];
+      }
+      return next;
+    });
+    setNotice(labelChanged && nextStatus === 'Confirmed'
+      ? 'Description changed, so this item moved back to Unclear until the client confirms it.'
+      : 'Item updated. The generated brief uses Confirmed items only.');
+    return true;
+  }
+
+  function deleteItem(item: EvidenceItem) {
+    if (!result) return;
+    let nextItems = result.items.filter((candidate) => candidate.id !== item.id);
+    if (item.group_id) {
+      // A conflict needs two sides: if only one is left, it is no longer in conflict.
+      const remaining = nextItems.filter((candidate) => candidate.group_id === item.group_id);
+      if (remaining.length === 1) {
+        nextItems = nextItems.map((candidate) => candidate.group_id === item.group_id ? {
+          ...candidate,
+          group_id: null,
+          flags: candidate.flags.filter((flag) => flag.type !== 'conflict' && flag.type !== 'tension'),
+        } : candidate);
+      }
+    }
+    replaceItems(nextItems);
+    setNotice(`Removed “${item.label}”.`);
+  }
+
+  function addRequirement(draft: NewRequirement) {
+    if (!result) return false;
+    const label = draft.label.trim();
+    const note = draft.note.trim();
+    if (!label) {
+      setNotice('Describe the requirement before adding it.');
+      return false;
+    }
+    if (draft.status === 'Confirmed' && !note) {
+      setNotice('A requirement you add can only be Confirmed with a note on how the client confirmed it.');
+      return false;
+    }
+    const id = `manual-${Date.now().toString(36)}`;
+    const open = draft.status !== 'Confirmed';
+    const item: EvidenceItem = {
+      id,
+      key: null,
+      label,
+      kind: draft.kind,
+      status: draft.status,
+      polarity: open ? 'undecided' : 'required',
+      quote: null,
+      start: null,
+      end: null,
+      source: open ? 'Added manually' : 'Client confirmation note',
+      reason: open ? 'Added by you. The client has not settled this yet.' : 'Added by you; you recorded that the client confirmed this point.',
+      flags: [],
+      questions: open ? [{
+        key: `question-${id}`,
+        text: draft.status === 'Missing' ? `What is the decision on: ${label}?` : `Can you clarify: ${label}?`,
+        why: 'You added this requirement and it still needs the client’s answer.',
+        suggested_default: 'To be decided with the client',
+        priority: 2,
+      }] : [],
+      suggested_reading: null,
+      group_id: null,
+      condition: null,
       edited: true,
-      reason: nextStatus === 'Confirmed' ? 'Manually marked Confirmed after review; quote is present.' : current.reason,
-    }));
-    setNotice('Item updated. The generated brief uses Confirmed items only.');
+      team_note: open ? null : note,
+    };
+    replaceItems([...result.items, item]);
+    setFocusItem({ id, tick: Date.now() });
+    setNotice('Requirement added.');
+    return true;
   }
 
   function acceptSuggestedReading(item: EvidenceItem) {
@@ -436,6 +517,11 @@ function App() {
     return segments;
   }, [result]);
 
+  const statusCounts: Record<Status, number> = {
+    Confirmed: result ? result.items.filter((item) => item.status === 'Confirmed').length : 0,
+    Unclear: result ? result.items.filter((item) => item.status === 'Unclear').length : 0,
+    Missing: result ? result.items.filter((item) => item.status === 'Missing').length : 0,
+  };
   const openItems = result ? result.items.filter((item) => item.status !== 'Confirmed').length : 0;
   const highPriority = questions.filter((question) => question.priority === 3).length;
   const locked = !result;
@@ -553,8 +639,15 @@ function App() {
                   <span className="muted project-type-tag">{result.project_type} request</span>
                 </div>
               </div>
-              <div className="progress-track" role="img" aria-label={`${result.score.confirmed} of ${result.score.total} items clear`}>
-                <span style={{ width: `${result.score.total ? (result.score.confirmed / result.score.total) * 100 : 0}%` }} />
+              <div className="progress-track" role="img" aria-label={`${statusCounts.Confirmed} confirmed, ${statusCounts.Unclear} unclear and ${statusCounts.Missing} missing, out of ${result.items.length} items`}>
+                {(['Confirmed', 'Unclear', 'Missing'] as const).map((status) => statusCounts[status] > 0 && (
+                  <span key={status} className={`seg-${status.toLowerCase()}`} style={{ width: `${(statusCounts[status] / result.items.length) * 100}%` }} title={`${status}: ${statusCounts[status]}`} />
+                ))}
+              </div>
+              <div className="progress-legend" aria-hidden="true">
+                {(['Confirmed', 'Unclear', 'Missing'] as const).map((status) => (
+                  <span key={status}><i className={`seg-${status.toLowerCase()}`} />{status} {result.items.length ? Math.round((statusCounts[status] / result.items.length) * 100) : 0}%</span>
+                ))}
               </div>
               <div className="score-grid">
                 <div><strong>{result.score.confirmed} of {result.score.total}</strong><span>Clear</span></div>
@@ -583,9 +676,9 @@ function App() {
                       title={`${segment.item.label} — ${segment.item.status}`}
                       role="button"
                       tabIndex={0}
-                      onClick={() => document.getElementById(`item-${segment.item?.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                      onClick={() => segment.item && setFocusItem({ id: segment.item.id, tick: Date.now() })}
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') document.getElementById(`item-${segment.item?.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        if ((event.key === 'Enter' || event.key === ' ') && segment.item) setFocusItem({ id: segment.item.id, tick: Date.now() });
                       }}
                     >{segment.text}</mark>
                   ) : <span key={`text-${index}`}>{segment.text}</span>)}
@@ -598,66 +691,20 @@ function App() {
               </section>
               <section className="card pane-card items-pane">
                 <div className="pane-heading">
-                  <div><span className="eyebrow">REVIEW EACH POINT</span><h3>Items</h3></div>
-                  <span className="pane-count">{result.items.length} items</span>
+                  <div><span className="eyebrow">REVIEW EACH POINT</span><h3>Requirements</h3></div>
                 </div>
-                <div className="item-list">
-                  {result.items.length ? result.items.map((item) => (
-                    <article className={`item-card ${item.flags.length && item.status !== 'Confirmed' ? 'item-needs-review' : ''}`} id={`item-${item.id}`} key={item.id}>
-                      <div className="item-topline">
-                        <StatusBadge status={item.status} />
-                        {item.flags.length > 0 && item.status !== 'Confirmed' && <span className="review-badge"><AlertCircle size={12} /> Review</span>}
-                        {item.polarity === 'excluded' && <span className="neutral-badge">Excluded</span>}
-                        {item.edited && <span className="neutral-badge">Edited</span>}
-                        <span className="item-top-spacer" />
-                        <label className="sr-only" htmlFor={`status-${item.id}`}>Status for {item.label}</label>
-                        <select id={`status-${item.id}`} className="status-select" value={item.status} onChange={(event) => setItemStatus(item, event.target.value as Status)}>
-                          <option value="Confirmed" disabled={item.flags.length > 0 || item.kind === 'vague' || item.kind === 'missing' || !item.quote}>Confirmed</option>
-                          <option value="Unclear">Unclear</option>
-                          <option value="Missing" disabled={Boolean(item.quote)}>Missing</option>
-                        </select>
-                      </div>
-                      <label className="sr-only" htmlFor={`label-${item.id}`}>Item description</label>
-                      <input
-                        id={`label-${item.id}`}
-                        className="item-label-input"
-                        value={item.label}
-                        onChange={(event) => updateItem(item.id, (current) => ({
-                          ...current,
-                          label: event.target.value,
-                          edited: true,
-                          // A reworded claim must be reviewed again before it counts as Confirmed.
-                          ...(current.status === 'Confirmed' ? {
-                            status: 'Unclear' as Status,
-                            flags: [{ type: 'fuzzy' as const, message: 'Description edited after confirmation. Add a client confirmation note.' }],
-                          } : {}),
-                        }))}
-                      />
-                      <div className="item-evidence">
-                        {item.quote ? <><strong>{item.source === 'Request' ? 'Client' : item.source}:</strong> “{item.quote}”</> : item.source === 'Checklist' ? 'No quote. Added by the project-type checklist.' : item.source}
-                      </div>
-                      <p className="item-reason">{item.reason}</p>
-                      {item.team_note && <p className="team-note"><strong>Team note:</strong> {item.team_note}</p>}
-                      {item.flags.map((flag, index) => <div className="flag-message" key={`${item.id}-flag-${index}`}><AlertCircle size={14} /> <span>{flag.message}</span></div>)}
-                      {item.condition && <p className="condition-line">Condition captured: “{item.condition}”</p>}
-                      {item.status !== 'Confirmed' && (
-                        <div className="item-actions">
-                          {item.suggested_reading && <button className="mini-action primary-mini" type="button" onClick={() => acceptSuggestedReading(item)}>Accept reading: {item.suggested_reading}</button>}
-                          {item.group_id && <button className="mini-action" type="button" onClick={() => useConflictValue(item)}>Use this value</button>}
-                          <div className="note-confirm-row">
-                            <input
-                              aria-label={`Client confirmation note for ${item.label}`}
-                              placeholder="Note: client confirmed…"
-                              value={noteDrafts[item.id] || ''}
-                              onChange={(event) => setNoteDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
-                            />
-                            <button className="mini-action" type="button" onClick={() => confirmWithNote(item)}>Client confirmed</button>
-                          </div>
-                        </div>
-                      )}
-                    </article>
-                  )) : <p className="empty-note">Nothing detected. Try a little more detail.</p>}
-                </div>
+                <RequirementsReview
+                  items={result.items}
+                  noteDrafts={noteDrafts}
+                  focus={focusItem}
+                  onNoteDraftChange={(id, value) => setNoteDrafts((current) => ({ ...current, [id]: value }))}
+                  onSaveEdit={saveItemEdit}
+                  onDelete={deleteItem}
+                  onAdd={addRequirement}
+                  onAcceptReading={acceptSuggestedReading}
+                  onUseConflictValue={useConflictValue}
+                  onConfirmWithNote={confirmWithNote}
+                />
               </section>
               </>
             )}
