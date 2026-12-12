@@ -84,6 +84,17 @@ class AnalyzeRequest(BaseModel):
         return value
 
 
+class RefineRequest(AnalyzeRequest):
+    previous_items: list[EvidenceItem] = Field(
+        max_length=300
+    )
+
+    feedback: str = Field(
+        default="",
+        max_length=1000
+    )
+
+
 class AnalyzeResponse(BaseModel):
     original_text: str
     project_type: ProjectType

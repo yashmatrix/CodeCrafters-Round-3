@@ -42,3 +42,21 @@ export function applyReply(originalText: string, projectType: Exclude<ProjectTyp
     body: JSON.stringify({ original_text: originalText, project_type: projectType, items, reply_text: replyText }),
   });
 }
+
+export function refineAnalysis(
+  originalText: string,
+  projectType: Exclude<ProjectType, 'auto'>,
+  previousItems: EvidenceItem[],
+  feedback: string = ''
+) {
+  return request<AnalyzeResponse>('/api/refine', {
+    method: 'POST',
+
+    body: JSON.stringify({
+      text: originalText,
+      project_type: projectType,
+      previous_items: previousItems,
+      feedback: feedback,
+    }),
+  });
+}

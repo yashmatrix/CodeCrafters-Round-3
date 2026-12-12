@@ -128,3 +128,163 @@ def test_gemini_provider(monkeypatch):
     assert res.provider == "gemini" and res.items and res.items[0]["label"] == "Blog"
     assert ":generateContent" in seen["url"] and seen["key"] == "test-key"
     assert seen["body"]["generationConfig"]["responseMimeType"] == "application/json"
+
+
+def test_refinement_finds_missed_requirement(monkeypatch):
+
+    text = (
+        "Build an online store. "
+        "It must email customers when orders ship."
+    )
+
+    original = run(text, [], monkeypatch)
+
+    async def fake_refinement(
+        text,
+        project_type=None,
+        attempts=2,
+        *,
+        previous_items=None,
+        feedback="",
+    ):
+
+        assert previous_items is not None
+        assert feedback == "Find notifications"
+
+        return LLMResult(
+            provider="test",
+            items=[
+                {
+                    "category": "feature",
+                    "key": "order_emails",
+                    "label": "Order notifications",
+                    "quote": "email customers when orders ship",
+                    "polarity": "required",
+                }
+            ],
+        )
+
+    monkeypatch.setattr(
+        m,
+        "extract_with_llm",
+        fake_refinement,
+    )
+
+    response = client.post(
+        "/api/refine",
+        json={
+            "text": text,
+            "project_type": original["project_type"],
+            "previous_items": original["items"],
+            "feedback": "Find notifications",
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    notifications = by_label(
+        data, "Order notifications"
+    )
+
+    assert notifications
+    assert notifications[0]["status"] == "Unclear"
+    assert data["ai_used"] is True
+
+
+def test_refinement_rejects_fake_evidence(monkeypatch):
+
+    text = "Build an online store."
+
+    original = run(text, [], monkeypatch)
+
+    async def fake_refinement(*args, **kwargs):
+
+        return LLMResult(
+            provider="test",
+            items=[
+                {
+                    "category": "feature",
+                    "label": "Teleportation",
+                    "quote": "teleport packages to Mars",
+                    "polarity": "required",
+                }
+            ],
+        )
+
+    monkeypatch.setattr(
+        m,
+        "extract_with_llm",
+        fake_refinement,
+    )
+
+    response = client.post(
+        "/api/refine",
+        json={
+            "text": text,
+            "project_type": original["project_type"],
+            "previous_items": original["items"],
+        },
+    )
+
+    assert response.status_code == 200
+
+    assert not by_label(
+        response.json(),
+        "Teleportation",
+    )
+
+
+def test_refinement_failure(monkeypatch):
+
+    text = "Build a website."
+
+    original = run(text, [], monkeypatch)
+
+    async def failed_llm(*args, **kwargs):
+
+        return LLMResult(
+            items=None,
+            provider="test",
+            error="http_429",
+        )
+
+    monkeypatch.setattr(
+        m,
+        "extract_with_llm",
+        failed_llm,
+    )
+
+    response = client.post(
+        "/api/refine",
+        json={
+            "text": text,
+            "project_type": original["project_type"],
+            "previous_items": original["items"],
+        },
+    )
+
+    assert response.status_code == 502
+
+    assert "unchanged" in response.json()["detail"]
+
+
+def test_refinement_protects_edits(monkeypatch):
+
+    text = "Build a website."
+
+    original = run(text, [], monkeypatch)
+
+    original["items"][0]["edited"] = True
+
+    response = client.post(
+        "/api/refine",
+        json={
+            "text": text,
+            "project_type": original["project_type"],
+            "previous_items": original["items"],
+        },
+    )
+
+    assert response.status_code == 409

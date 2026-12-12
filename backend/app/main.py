@@ -20,6 +20,7 @@ from .rules import (
 from .schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
+    RefineRequest,
     ReplyRequest,
     ReplyResponse,
 )
@@ -66,30 +67,134 @@ def quote_is_exact(text: str, quote: str) -> bool:
     return bool(collapse(quote)) and collapse(quote) in collapse(text)
 
 
-@app.post("/api/analyze", response_model=AnalyzeResponse)
-async def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
+async def _build_analysis(
+    request: AnalyzeRequest,
+    refinement: RefineRequest | None = None,
+) -> AnalyzeResponse:
+
     text = request.text.strip()
-    project_type, items, quote_gate = analyse_request(text, request.project_type)
+
+    project_type, items, quote_gate = analyse_request(
+        text, request.project_type
+    )
+
     ai_used = False
     engine = "rules"
-    notice = "Rules-only mode is active. Add an LLM API key to enable optional extraction; all confirmation gates stay server-side."
 
-    llm = await extract_with_llm(text, project_type.value)
+    notice = (
+        "Rules-only mode is active. Add an LLM API key "
+        "to enable optional extraction; all confirmation "
+        "gates stay server-side."
+    )
+
+    if refinement is None:
+        llm = await extract_with_llm(
+            text, project_type.value
+        )
+
+    else:
+        previous = [
+            item.model_dump(
+                mode="json",
+                include={
+                    "key",
+                    "label",
+                    "kind",
+                    "status",
+                    "polarity",
+                    "quote",
+                    "condition",
+                    "flags",
+                    "questions",
+                },
+            )
+            for item in refinement.previous_items
+        ]
+
+        llm = await extract_with_llm(
+            text,
+            project_type.value,
+            previous_items=previous,
+            feedback=refinement.feedback,
+        )
+
+        if llm.items is None:
+
+            if llm.error == "no_key":
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        "AI refinement is unavailable. "
+                        "Configure an LLM API key."
+                    ),
+                )
+
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    "AI refinement failed. "
+                    "Your original result is unchanged."
+                ),
+            )
+
     if llm.items is not None:
-        items, stats = merge_ai_proposals(text, items, llm.items)
+
+        proposals = llm.items
+
+        # Reject invented conditions during refinement.
+        if refinement is not None:
+            proposals = [
+                p for p in proposals
+                if not p.get("condition")
+                or quote_is_exact(text, p["condition"])
+            ]
+
+        items, stats = merge_ai_proposals(
+            text, items, proposals
+        )
+
         ai_used = True
         engine = "rules + AI"
-        rejected = stats["rejected"] + llm.dropped
+
+        rejected = (
+            stats["rejected"]
+            + llm.dropped
+            + len(llm.items)
+            - len(proposals)
+        )
+
         notice = (
-            f"AI ({llm.provider}) proposed {stats['proposed']} items; {stats['added']} added, "
-            f"{stats['reconciled']} cross-checked against rules, {rejected} rejected by the quote gate. "
+            f"AI ({llm.provider}) proposed "
+            f"{stats['proposed']} items; "
+            f"{stats['added']} added, "
+            f"{stats['reconciled']} cross-checked "
+            f"against rules, {rejected} rejected. "
             "Review flags still require a person."
         )
-        quoted = [item for item in items if item.quote]
-        verified = sum(quote_is_exact(text, item.quote or "") for item in quoted)
-        quote_gate = f"{verified}/{len(quoted)} quotes verified"
+
+        if refinement is not None:
+            notice = "AI refinement completed. " + notice
+
+        quoted = [
+            item for item in items if item.quote
+        ]
+
+        verified = sum(
+            quote_is_exact(text, item.quote or "")
+            for item in quoted
+        )
+
+        quote_gate = (
+            f"{verified}/{len(quoted)} quotes verified"
+        )
+
     elif llm.error and llm.error != "no_key":
-        notice = f"The AI step was unavailable ({llm.error}); showing the rules-only result. Gates are unchanged."
+
+        notice = (
+            f"The AI step was unavailable ({llm.error}); "
+            "showing the rules-only result. "
+            "Gates are unchanged."
+        )
 
     return AnalyzeResponse(
         original_text=text,
@@ -101,6 +206,39 @@ async def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
         engine=engine,
         ai_used=ai_used,
         notice=notice,
+    )
+
+
+@app.post("/api/analyze", response_model=AnalyzeResponse)
+async def analyze(
+    request: AnalyzeRequest,
+) -> AnalyzeResponse:
+
+    return await _build_analysis(request)
+
+
+@app.post("/api/refine", response_model=AnalyzeResponse)
+async def refine(
+    request: RefineRequest,
+) -> AnalyzeResponse:
+
+    if any(
+        item.edited
+        or item.team_note
+        or item.source not in {"Request", "Checklist"}
+        for item in request.previous_items
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Refine before editing or "
+                "applying client replies."
+            ),
+        )
+
+    return await _build_analysis(
+        request,
+        refinement=request,
     )
 
 

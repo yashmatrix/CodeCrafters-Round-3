@@ -16,7 +16,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { analyzeRequest, applyReply } from './lib/api';
+import { analyzeRequest, applyReply, refineAnalysis } from './lib/api';
 import FeatureCard from './components/FeatureCard';
 import StatusBadge from './components/StatusBadge';
 import type {
@@ -178,9 +178,27 @@ function App() {
   const [notice, setNotice] = useState('');
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [refining, setRefining] = useState(false);
+  const [refineError, setRefineError] = useState('');
+  const [reviewChanged, setReviewChanged] = useState(false);
+  const [refinement, setRefinement] = useState<{
+    base: AnalyzeResponse;
+    candidate: AnalyzeResponse;
+  } | null>(null);
   const replySectionRef = useRef<HTMLDivElement | null>(null);
 
   const questions = result?.questions ?? [];
+  const canRefine = Boolean(
+    result &&
+    !loading &&
+    !replyLoading &&
+    !reviewChanged &&
+    !briefEdited &&
+    !checklistEdited &&
+    requestText.trim() === result.original_text &&
+    !Object.values(noteDrafts).some(note => note.trim())
+  );
   const currentMarkdown = useMemo(() => {
     if (!result) return '';
     if (activeTab === 'brief') return briefDraft;
@@ -190,6 +208,8 @@ function App() {
 
   function replaceItems(items: EvidenceItem[], questionList?: ClientQuestion[]) {
     if (!result) return;
+    setReviewChanged(true);
+    setRefinement(null);
     const next: AnalyzeResponse = {
       ...result,
       items,
@@ -218,6 +238,9 @@ function App() {
       return;
     }
     setLoading(true);
+    setRefinement(null);
+    setFeedback('');
+    setRefineError('');
     setError('');
     setNotice('');
     setReplyResult(null);
@@ -226,6 +249,7 @@ function App() {
     try {
       const response = await analyzeRequest(text.trim(), projectType);
       setResult(response);
+      setReviewChanged(false);
       setActiveTab('brief');
       setBriefDraft(briefFromItems(response.items));
       setChecklistDraft(checklistFromItems(response.items));
@@ -238,6 +262,88 @@ function App() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function runRefinement() {
+
+    if (!result || !canRefine || refining) return;
+
+    const originalResult = result;
+
+    setRefining(true);
+    setRefineError('');
+    setRefinement(null);
+
+    try {
+
+      const response = await refineAnalysis(
+        originalResult.original_text,
+        originalResult.project_type,
+        originalResult.items,
+        feedback.trim()
+      );
+
+      setRefinement({
+        base: originalResult,
+        candidate: response,
+      });
+
+    } catch (caught) {
+
+      setRefineError(
+        caught instanceof Error
+          ? caught.message
+          : 'Could not refine the analysis.'
+      );
+
+    } finally {
+
+      setRefining(false);
+
+    }
+  }
+
+
+  function acceptRefinement() {
+
+    if (
+      !refinement ||
+      !canRefine ||
+      refining ||
+      refinement.base !== result
+    ) return;
+
+    const improved = refinement.candidate;
+
+    setResult(improved);
+
+    setBriefDraft(
+      briefFromItems(improved.items)
+    );
+
+    setChecklistDraft(
+      checklistFromItems(improved.items)
+    );
+
+    setBriefEdited(false);
+    setChecklistEdited(false);
+
+    setRefinement(null);
+    setFeedback('');
+    setNoteDrafts({});
+    setRefineError('');
+
+    setActiveTab('brief');
+
+    setNotice('AI-refined analysis accepted.');
+  }
+
+
+  function discardRefinement() {
+
+    setRefinement(null);
+    setRefineError('');
+
   }
 
   function updateItem(itemId: string, updater: (item: EvidenceItem) => EvidenceItem) {
@@ -327,6 +433,8 @@ function App() {
 
   function editQuestion(key: string, text: string) {
     if (!result) return;
+    setReviewChanged(true);
+    setRefinement(null);
     const items = result.items.map((item) => ({
       ...item,
       questions: item.questions.map((question) => question.key === key ? { ...question, text } : question),
@@ -360,6 +468,8 @@ function App() {
       if (!briefEdited) setBriefDraft(briefFromItems(response.items));
       if (!checklistEdited) setChecklistDraft(checklistFromItems(response.items));
       setReplyResult(response);
+      setReviewChanged(true);
+      setRefinement(null);
       setNotice(response.message);
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : 'Could not apply the client reply.');
@@ -381,6 +491,10 @@ function App() {
     setError('');
     setNotice('');
     setActiveTab('brief');
+    setFeedback('');
+    setRefinement(null);
+    setRefineError('');
+    setReviewChanged(false);
   }
 
   function insertExample(value: string) {
@@ -470,7 +584,7 @@ function App() {
             placeholder="e.g. Build a modern website quickly."
           />
           <div className="input-actions">
-            <button className="primary-button" type="button" disabled={loading} onClick={() => void runAnalysis()}>
+            <button className="primary-button" type="button" disabled={loading || refining} onClick={() => void runAnalysis()}>
               {loading ? <LoaderCircle size={17} className="spin" /> : <Sparkles size={17} />}
               {loading ? 'Analyzing…' : 'Analyze request'}
             </button>
@@ -486,9 +600,9 @@ function App() {
             <span className="input-spacer" />
             <span className="muted try-label">Try:</span>
             {EXAMPLES.map((example) => (
-              <button className="example-button" key={example.label} type="button" disabled={loading} onClick={() => insertExample(example.value)}>{example.label}</button>
+              <button className="example-button" key={example.label} type="button" disabled={loading || refining} onClick={() => insertExample(example.value)}>{example.label}</button>
             ))}
-            <button className="clear-button" type="button" onClick={clearAll}><Trash2 size={15} /> Clear all</button>
+            <button className="clear-button" type="button" onClick={clearAll} disabled={loading || refining || replyLoading}><Trash2 size={15} /> Clear all</button>
             <span className="character-count">{requestText.length} / 4000</span>
           </div>
           {error && <div className="alert alert-error" role="alert"><AlertCircle size={17} /> {error}</div>}
@@ -521,6 +635,63 @@ function App() {
                 <span><ListChecks size={15} /> Gate 3: {result.project_type} checklist</span>
               </div>
               {result.notice && <p className="engine-notice">{result.notice}</p>}
+              <div className="before-after">
+                <h3><Sparkles size={18} /> Improve with AI</h3>
+                <p className="muted">Not satisfied with the analysis? Let AI review its previous response.</p>
+
+                <label className="muted" htmlFor="refinement-feedback">What should AI improve? (Optional)</label>
+                <textarea id="refinement-feedback" className="request-input" style={{ minHeight: '90px' }} maxLength={1000} value={feedback} disabled={refining || !canRefine} onChange={(event) => setFeedback(event.target.value)} placeholder="Find missed requirements, correct interpretations or review everything..." />
+
+                <div className="input-actions">
+                  {['Find missed requirements', 'Correct interpretations', 'Review everything'].map((option) => (
+                    <button key={option} type="button" className="mini-action" disabled={refining || !canRefine} onClick={() => setFeedback(option)}>{option}</button>
+                  ))}
+                </div>
+
+                <div className="input-actions">
+                  <button className="primary-button" type="button" disabled={refining || !canRefine} onClick={() => void runRefinement()}>
+                    {refining ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}
+                    {refining ? 'Reviewing analysis...' : 'Improve with AI'}
+                  </button>
+                </div>
+
+                {!canRefine && !loading && !replyLoading && <p className="muted">Refinement is available before manual edits or client replies, using the original request.</p>}
+                {refineError && <div className="alert alert-error" role="alert"><AlertCircle size={17} /> {refineError}</div>}
+
+                {refinement && refinement.base === result && canRefine && (
+                  <div className="before-after">
+                    <h3>Compare analysis</h3>
+                    <p className="muted">Review both results before accepting the AI refinement.</p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
+                      {[{ title: 'Original analysis', data: refinement.base }, { title: 'Refined analysis', data: refinement.candidate }].map(({ title, data }) => (
+                        <div className="item-card" key={title} style={{ flex: '1 1 280px', minWidth: 0 }}>
+                          <h3>{title}</h3>
+                          <p className="muted">Clear: {data.score.confirmed} of {data.score.total} · Flagged: {data.score.flagged} · Undecided: {data.score.undecided}</p>
+                          <p className="muted">Risk: {data.score.risk} · {data.quote_gate}</p>
+                          <div className="item-list" style={{ maxHeight: '320px' }}>
+                            {data.items.map((item) => (
+                              <article className="item-card" key={item.id}>
+                                <div className="item-topline"><StatusBadge status={item.status} /><strong>{item.label}</strong></div>
+                                <p className="muted">Polarity: {item.polarity}</p>
+                                {item.quote && <p className="item-evidence">“{item.quote}”</p>}
+                                {item.condition && <p className="condition-line">Condition: {item.condition}</p>}
+                                <p className="item-reason">{item.reason}</p>
+                                {item.flags.map((flag, index) => <p className="flag-message" key={index}><AlertCircle size={13} /> {flag.message}</p>)}
+                              </article>
+                            ))}
+                          </div>
+                          <h3>Client questions</h3>
+                          <ul>{data.questions.map((question) => <li key={question.key}>{question.text}</li>)}</ul>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="input-actions">
+                      <button className="secondary-button" type="button" onClick={discardRefinement}>Keep original</button>
+                      <button className="primary-button" type="button" onClick={acceptRefinement}>Accept refined analysis</button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </section>
 
             <div className="three-pane-grid">
@@ -679,7 +850,7 @@ function App() {
               <label className="sr-only" htmlFor="client-reply">Client reply</label>
               <textarea id="client-reply" className="reply-input" maxLength={3000} value={replyText} onChange={(event) => setReplyText(event.target.value)} placeholder="Paste the client's response here…" />
               <div className="reply-actions">
-                <button className="primary-button" type="button" disabled={replyLoading || !replyText.trim()} onClick={() => void applyClientReply()}>
+                <button className="primary-button" type="button" disabled={replyLoading || refining || loading || !replyText.trim()} onClick={() => void applyClientReply()}>
                   {replyLoading ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
                   {replyLoading ? 'Applying…' : 'Apply client reply'}
                 </button>
