@@ -17,20 +17,8 @@ function load(): Saved[] {
 }
 
 export default function ShareAddons({ brief, checklist, questions, request, onRestore }: Props) {
-  const [template, setTemplate] = useState('questions');
-  const [friendly, setFriendly] = useState(true);
-  const [draft, setDraft] = useState<string | null>(null);
   const [history, setHistory] = useState(load);
 
-  const templates: Record<string, [string, string, string]> = {
-    questions: ['Questions about your request', 'Could you help us answer these before we start?', questions],
-    brief: ['Project brief for your review', 'Here is our understanding of the project. Please correct anything that is wrong.', brief],
-    checklist: ['Deliverables checklist', 'Please check that this list matches what you expect.', checklist],
-    signoff: ['Sign-off request', 'If this brief is correct, please reply "Approved".', brief],
-    followup: ['Following up', 'We are still waiting on the answers below.', questions],
-  };
-  const [subject, intro, content] = templates[template];
-  const body = draft ?? `${friendly ? 'Hi there,' : 'Dear client,'}\n\n${intro}\n\n${content}\n\n${friendly ? 'Thanks!' : 'Kind regards,'}`;
   const full = [brief, checklist, questions].join('\n\n');
 
   function save(name: string, data: string, type: string) {
@@ -58,23 +46,6 @@ export default function ShareAddons({ brief, checklist, questions, request, onRe
 
   return (
     <div className="share-list">
-      <div className="share-row">
-        <strong>Email to client</strong>
-        <select aria-label="Template" value={template} onChange={(e) => { setTemplate(e.target.value); setDraft(null); }}>
-          {Object.entries(templates).map(([id, t]) => <option key={id} value={id}>{t[0]}</option>)}
-        </select>
-        <button className="mini-action" type="button" onClick={() => { setFriendly(!friendly); setDraft(null); }}>
-          Tone: {friendly ? 'friendly' : 'formal'}
-        </button>
-      </div>
-      <textarea aria-label="Email draft" rows={10} value={body} onChange={(e) => setDraft(e.target.value)} />
-      <div className="share-row">
-        <button className="mini-action" type="button" onClick={() => void navigator.clipboard.writeText(body)}>Copy email</button>
-        <a className="mini-action" target="_blank" rel="noreferrer"
-          href={`https://mail.google.com/mail/?view=cm&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>
-          Open in Gmail
-        </a>
-      </div>
       <div className="share-row">
         <strong>Full pack</strong>
         <button className="mini-action" type="button" onClick={() => save('brief-pack.txt', full, 'text/plain')}>Text</button>

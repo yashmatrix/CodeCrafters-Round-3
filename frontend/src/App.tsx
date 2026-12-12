@@ -2,23 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import Provenance from './components/Provenance';
 import ShareAddons from './components/ShareAddons';
 import RequirementsReview, { type NewRequirement } from './components/RequirementsReview';
-import {
-  AlertCircle,
-  ArrowDownToLine,
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  CircleHelp,
-  Copy,
-  FileText,
-  ListChecks,
-  LoaderCircle,
-  MessageCircle,
-  RotateCcw,
-  ShieldCheck,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
+import { Copy, LoaderCircle, Mail, MessageCircle, Plus, Trash2 } from 'lucide-react';
+import MessageDialog, { type Channel } from './components/MessageDialog';
 import { analyzeRequest, applyReply } from './lib/api';
 import FeatureCard from './components/FeatureCard';
 import StatusBadge from './components/StatusBadge';
@@ -104,12 +89,18 @@ function checklistFromItems(items: EvidenceItem[]) {
   ].join('\n');
 }
 
+const isCustom = (question: ClientQuestion) => question.key.startsWith('custom-');
+
 function questionsMarkdown(questions: ClientQuestion[]) {
   if (!questions.length) return '# Questions for the client\nNo open questions.';
   const priorities = ['', 'Low', 'Medium', 'High'];
   return [
     '# Questions for the client',
-    ...questions.map((question, index) => `${index + 1}. [${priorities[question.priority]}] ${question.text}\n   - Why it matters: ${question.why}\n   - Suggested default (a suggestion, not a fact): ${question.suggested_default}`),
+    ...questions.map((question, index) => [
+      `${index + 1}. ${isCustom(question) ? '' : `[${priorities[question.priority]}] `}${question.text}`,
+      question.why && `   - Why it matters: ${question.why}`,
+      question.suggested_default && `   - Suggested default (a suggestion, not a fact): ${question.suggested_default}`,
+    ].filter(Boolean).join('\n')),
   ].join('\n');
 }
 
@@ -150,9 +141,9 @@ function makeClientPage(questions: ClientQuestion[]) {
   const cards = questions.map((question, index) => `
     <section class="question">
       <strong>${index + 1}. ${escapeHtml(question.text)}</strong>
-      <p>${escapeHtml(question.why)}</p>
+      ${question.why ? `<p>${escapeHtml(question.why)}</p>` : ''}
       <textarea rows="3" aria-label="Answer ${index + 1}" id="answer-${index}"></textarea>
-      <button type="button" onclick="document.getElementById('answer-${index}').value=${escapeHtml(JSON.stringify(question.suggested_default))}">Use suggestion: ${escapeHtml(question.suggested_default)}</button>
+      ${question.suggested_default ? `<button type="button" onclick="document.getElementById('answer-${index}').value=${escapeHtml(JSON.stringify(question.suggested_default))}">Use suggestion: ${escapeHtml(question.suggested_default)}</button>` : ''}
     </section>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Questions about your project</title><style>
     body{font:16px/1.55 Inter,system-ui,sans-serif;background:#17181b;color:#d8d6d1;max-width:720px;margin:0 auto;padding:28px;color-scheme:dark}
@@ -184,9 +175,17 @@ function App() {
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState(false);
   const [focusItem, setFocusItem] = useState<{ id: string; tick: number } | null>(null);
+  const [customQuestions, setCustomQuestions] = useState<ClientQuestion[]>([]);
+  const [deletedKeys, setDeletedKeys] = useState<string[]>([]);
+  const [questionNotes, setQuestionNotes] = useState<Record<string, string>>({});
+  const [channel, setChannel] = useState<Channel | null>(null);
   const replySectionRef = useRef<HTMLDivElement | null>(null);
 
-  const questions = result?.questions ?? [];
+  const questions = [
+    ...(result?.questions ?? []).filter((question) => !deletedKeys.includes(question.key)),
+    ...customQuestions,
+  ];
+  const writtenQuestions = questions.filter((question) => question.text.trim());
   const currentMarkdown = useMemo(() => {
     if (!result) return '';
     return activeTab === 'brief' ? briefDraft : checklistDraft;
@@ -230,6 +229,9 @@ function App() {
     try {
       const response = await analyzeRequest(text.trim(), projectType);
       setResult(response);
+      setCustomQuestions([]);
+      setDeletedKeys([]);
+      setQuestionNotes({});
       setStage('review');
       setActiveTab('brief');
       setBriefDraft(briefFromItems(response.items));
@@ -411,12 +413,91 @@ function App() {
 
   function editQuestion(key: string, text: string) {
     if (!result) return;
+    if (key.startsWith('custom-')) {
+      setCustomQuestions((current) => current.map((question) => question.key === key ? { ...question, text } : question));
+      return;
+    }
     const items = result.items.map((item) => ({
       ...item,
       questions: item.questions.map((question) => question.key === key ? { ...question, text } : question),
     }));
     const updatedQuestions = result.questions.map((question) => question.key === key ? { ...question, text } : question);
     setResult({ ...result, items, questions: updatedQuestions });
+  }
+
+  function addQuestion() {
+    const key = `custom-${Date.now()}`;
+    setCustomQuestions((current) => [...current, { key, text: '', why: '', suggested_default: '', priority: 2 }]);
+    window.setTimeout(() => document.getElementById(`question-${key}`)?.focus(), 0);
+  }
+
+  function deleteQuestion(key: string) {
+    if (key.startsWith('custom-')) setCustomQuestions((current) => current.filter((question) => question.key !== key));
+    else setDeletedKeys((current) => [...current, key]);
+    setNotice('Question deleted.');
+  }
+
+  function confirmQuestion(question: ClientQuestion) {
+    if (!result) return;
+    const note = (questionNotes[question.key] || '').trim();
+    if (!question.text.trim()) {
+      setNotice('Write the question before marking it confirmed.');
+      return;
+    }
+    if (!note) {
+      setNotice('Add a short note explaining how the client confirmed this.');
+      return;
+    }
+
+    const confirmed = {
+      status: 'Confirmed' as Status,
+      flags: [],
+      questions: [],
+      group_id: null,
+      team_note: note,
+      edited: true,
+      reason: 'A human reviewer recorded that the client confirmed this point.',
+    };
+    // A decision recorded from the question itself, with no client quote attached.
+    const decision = {
+      ...confirmed,
+      label: `Clarified: ${question.text.trim()}`,
+      kind: 'decision' as const,
+      polarity: 'required' as const,
+      quote: null,
+      start: null,
+      end: null,
+      source: 'Client confirmation note',
+      suggested_reading: null,
+      condition: null,
+    };
+
+    if (isCustom(question)) {
+      replaceItems([...result.items, { ...decision, id: question.key, key: null }]);
+      setCustomQuestions((current) => current.filter((entry) => entry.key !== question.key));
+    } else {
+      const targets = result.items.filter((item) => item.status !== 'Confirmed' && item.questions.some((entry) => entry.key === question.key));
+      if (!targets.length) return;
+      const groupId = targets.find((item) => item.group_id)?.group_id;
+      if (groupId) {
+        // Conflicting values: don't guess which quote won. Keep one entry and let the note say.
+        const keep = targets[0];
+        replaceItems(result.items
+          .filter((item) => item.id === keep.id || item.group_id !== groupId)
+          .map((item) => item.id === keep.id ? { ...item, ...decision } : item));
+      } else {
+        const ids = new Set(targets.map((item) => item.id));
+        replaceItems(result.items.map((item) => ids.has(item.id) ? {
+          ...item,
+          ...confirmed,
+          kind: item.kind === 'missing' || item.kind === 'vague' ? 'decision' as const : item.kind,
+          polarity: item.polarity === 'undecided' ? 'required' as const : item.polarity,
+          source: item.quote ? item.source : 'Client confirmation note',
+          label: item.label.replace(/^Vague: /, 'Clarified: '),
+        } : item));
+      }
+    }
+    setNotice('Client confirmation recorded. The brief now includes it.');
   }
 
   async function copyCurrent() {
@@ -462,6 +543,9 @@ function App() {
     setBriefEdited(false);
     setChecklistEdited(false);
     setNoteDrafts({});
+    setCustomQuestions([]);
+    setDeletedKeys([]);
+    setQuestionNotes({});
     setError('');
     setNotice('');
     setActiveTab('brief');
@@ -491,8 +575,8 @@ function App() {
   }
 
   function downloadClientPage() {
-    if (!questions.length) return;
-    downloadFile('briefready-client-questions.html', makeClientPage(questions), 'text/html;charset=utf-8');
+    if (!writtenQuestions.length) return;
+    downloadFile('briefready-client-questions.html', makeClientPage(writtenQuestions), 'text/html;charset=utf-8');
   }
 
   const highlightedSegments = useMemo(() => {
@@ -564,7 +648,7 @@ function App() {
         <h1>Turn vague project requests into clear, evidence-backed briefs.</h1>
         <p>Evidence before label. Every Confirmed or Unclear point quotes the client; anything uncertain goes to a person, never to auto-confirmation.</p>
         <div className="hero-actions">
-          <a className="primary-button" href="#app">Paste a request <ArrowRight size={17} /></a>
+          <a className="primary-button" href="#app">Paste a request</a>
           <a className="secondary-button" href="#how">See how it works</a>
         </div>
       </header>
@@ -588,7 +672,7 @@ function App() {
               <h2>Paste one project request</h2>
               <p className="muted">English or mixed Hinglish. Up to 4,000 characters.</p>
             </div>
-            <span className="privacy-note"><ShieldCheck size={16} /> No account or database</span>
+            <span className="privacy-note">No account or database</span>
           </div>
           <label className="sr-only" htmlFor="request-text">Project request</label>
           <textarea
@@ -601,7 +685,7 @@ function App() {
           />
           <div className="input-actions">
             <button className="primary-button" type="button" disabled={loading} onClick={() => void runAnalysis()}>
-              {loading ? <LoaderCircle size={17} className="spin" /> : <Sparkles size={17} />}
+              {loading && <LoaderCircle size={14} strokeWidth={1.5} className="spin" />}
               {loading ? 'Analyzing…' : 'Analyze request'}
             </button>
             <label className="project-type-label" htmlFor="project-type">Project type
@@ -618,16 +702,16 @@ function App() {
             {EXAMPLES.map((example) => (
               <button className="example-button" key={example.label} type="button" disabled={loading} onClick={() => insertExample(example.value)}>{example.label}</button>
             ))}
-            <button className="clear-button" type="button" onClick={clearAll}><Trash2 size={15} /> Clear all</button>
+            <button className="clear-button" type="button" onClick={clearAll}>Clear all</button>
             <span className="character-count">{requestText.length} / 4000</span>
           </div>
-          {error && <div className="alert alert-error" role="alert"><AlertCircle size={17} /> {error}</div>}
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
           {notice && !result && <div className="alert alert-info" role="status">{notice}</div>}
         </section>
               </>
             )}
 
-            {result && notice && stage !== 'request' && <div className="alert alert-info review-notice" role="status"><CircleHelp size={16} /> {notice}</div>}
+            {result && notice && stage !== 'request' && <div className="alert alert-info review-notice" role="status">{notice}</div>}
 
             {result && stage === 'review' && (
               <>
@@ -657,9 +741,9 @@ function App() {
                 <div><strong>{result.score.undecided}</strong><span>Undecided items</span></div>
               </div>
               <div className="gate-row">
-                <span><CheckCircle2 size={15} /> Gate 1: {result.quote_gate}</span>
-                <span><ShieldCheck size={15} /> Gate 2: interpretation check</span>
-                <span><ListChecks size={15} /> Gate 3: {result.project_type} checklist</span>
+                <span>Gate 1: {result.quote_gate}</span>
+                <span>Gate 2: interpretation check</span>
+                <span>Gate 3: {result.project_type} checklist</span>
               </div>
               {result.notice && <p className="engine-notice">{result.notice}</p>}
             </section>
@@ -713,35 +797,51 @@ function App() {
               <>
                 <section className="card pane-card">
                   <div className="pane-heading"><h3>Questions for the client</h3><span className="pane-count">{questions.length} open</span></div>
-                  <div className="question-list">
-                    {questions.length > 0 ? <>
-                      <button className="mini-action client-page-download" type="button" onClick={downloadClientPage}><ArrowDownToLine size={14} /> Download client page (.html)</button>
-                      {questions.map((question, index) => (
-                        <article className="question-card" key={question.key}>
-                          <div className="question-meta">
-                            <span className={`priority-pill priority-${question.priority}`}>{['', 'Low', 'Medium', 'High'][question.priority]} priority</span>
-                            <span className="question-index">Question {index + 1}</span>
-                            <button className="icon-copy" type="button" aria-label="Copy question" onClick={() => copyQuestion(question)}><Copy size={14} /></button>
-                          </div>
-                          <label className="sr-only" htmlFor={`question-${question.key}`}>Edit question</label>
-                          <input id={`question-${question.key}`} className="question-input" value={question.text} onChange={(event) => editQuestion(question.key, event.target.value)} />
-                          <p><strong>Why it matters:</strong> {question.why}</p>
-                          <p><strong>Suggested default</strong> <span className="not-a-fact">(a suggestion, not a fact)</span>: {question.suggested_default}</p>
-                        </article>
-                      ))}
-                    </> : <div className="no-questions"><CheckCircle2 size={22} /><strong>No open questions</strong><span>Every checklist decision currently has an answer.</span></div>}
+                  <div className="question-toolbar">
+                    <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={() => setChannel('email')}><Mail size={14} strokeWidth={1.5} /> Email</button>
+                    <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={() => setChannel('whatsapp')}><MessageCircle size={14} strokeWidth={1.5} /> WhatsApp</button>
+                    <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={downloadClientPage}>Download client page (.html)</button>
                   </div>
+                  <div className="question-list">
+                    {questions.map((question, index) => (
+                      <article className="question-card" key={question.key}>
+                        <div className="question-meta">
+                          {isCustom(question)
+                            ? <span className="neutral-badge">Added by you</span>
+                            : <span className={`priority-pill priority-${question.priority}`}>{['', 'Low', 'Medium', 'High'][question.priority]} priority</span>}
+                          <span className="question-index">Question {index + 1}</span>
+                          <button className="icon-button push-right" type="button" aria-label={`Copy question ${index + 1}`} onClick={() => copyQuestion(question)}><Copy size={14} strokeWidth={1.5} /></button>
+                          <button className="icon-button" type="button" aria-label={`Delete question ${index + 1}`} onClick={() => deleteQuestion(question.key)}><Trash2 size={14} strokeWidth={1.5} /></button>
+                        </div>
+                        <label className="sr-only" htmlFor={`question-${question.key}`}>Edit question</label>
+                        <input id={`question-${question.key}`} className="question-input" placeholder="Type your question" value={question.text} onChange={(event) => editQuestion(question.key, event.target.value)} />
+                        {question.why && <p><strong>Why it matters:</strong> {question.why}</p>}
+                        {question.suggested_default && <p><strong>Suggested default</strong> <span className="not-a-fact">(a suggestion, not a fact)</span>: {question.suggested_default}</p>}
+                        <form className="note-confirm-row question-confirm" onSubmit={(event) => { event.preventDefault(); confirmQuestion(question); }}>
+                          <input
+                            aria-label={`Client confirmation note for question ${index + 1}`}
+                            placeholder="Note: client confirmed…"
+                            value={questionNotes[question.key] || ''}
+                            onChange={(event) => setQuestionNotes((current) => ({ ...current, [question.key]: event.target.value }))}
+                          />
+                          <button className="mini-action" type="submit">Client confirmed</button>
+                        </form>
+                      </article>
+                    ))}
+                    {!questions.length && <div className="no-questions"><strong>No open questions</strong><span>Add one if you still need something from the client.</span></div>}
+                  </div>
+                  <button className="mini-action add-question" type="button" onClick={addQuestion}><Plus size={14} strokeWidth={1.5} /> Add question</button>
+                  {channel && <MessageDialog channel={channel} brief={briefDraft} checklist={checklistDraft} questions={questionsMarkdown(writtenQuestions)} onCopy={copyText} onClose={() => setChannel(null)} />}
                 </section>
             <section className="card answer-card" ref={replySectionRef}>
               <div className="answer-heading">
                 <div><span className="eyebrow">CLOSE THE LOOP</span><h2>Answer-back loop</h2><p className="muted">Paste the client’s reply. Answers are matched to open questions, checked again, and added with the reply as the source.</p></div>
-                <span className="answer-icon"><MessageCircle size={22} /></span>
               </div>
               <label className="sr-only" htmlFor="client-reply">Client reply</label>
               <textarea id="client-reply" className="reply-input" maxLength={3000} value={replyText} onChange={(event) => setReplyText(event.target.value)} placeholder="Paste the client's response here…" />
               <div className="reply-actions">
                 <button className="primary-button" type="button" disabled={replyLoading || !replyText.trim()} onClick={() => void applyClientReply()}>
-                  {replyLoading ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
+                  {replyLoading && <LoaderCircle size={14} strokeWidth={1.5} className="spin" />}
                   {replyLoading ? 'Applying…' : 'Apply client reply'}
                 </button>
                 <button className="secondary-button small-secondary" type="button" onClick={() => setReplyText('Launch on 15 December. Customers will pay by UPI or cash on delivery. About 40 products, 5 pages, I will send the content and photos. Budget ₹40,000, 2 rounds of revisions.')}>Insert sample reply</button>
@@ -765,15 +865,15 @@ function App() {
             {result && stage === 'brief' && (
               <section className="card pane-card output-pane brief-pane">
                 <div className="tabs" role="tablist" aria-label="Generated outputs">
-                  <button type="button" role="tab" aria-selected={activeTab === 'brief'} onClick={() => setActiveTab('brief')}><FileText size={15} /> Brief</button>
-                  <button type="button" role="tab" aria-selected={activeTab === 'list'} onClick={() => setActiveTab('list')}><ListChecks size={15} /> Checklist</button>
+                  <button type="button" role="tab" aria-selected={activeTab === 'brief'} onClick={() => setActiveTab('brief')}>Brief</button>
+                  <button type="button" role="tab" aria-selected={activeTab === 'list'} onClick={() => setActiveTab('list')}>Checklist</button>
                 </div>
                 {((activeTab === 'brief' && briefEdited) || (activeTab === 'list' && checklistEdited)) && (
                   <p className="team-note" role="status">You edited this by hand, so newer item changes are not included. Use “Reset to generated” to include them.</p>
                 )}
                 <div className="output-actions">
-                  <button className="mini-action" type="button" onClick={() => void copyCurrent()}><Copy size={14} /> {copied ? 'Copied ✓' : 'Copy'}</button>
-                  <button className="mini-action" type="button" onClick={downloadCurrent}><ArrowDownToLine size={14} /> Download .md</button>
+                  <button className="mini-action" type="button" onClick={() => void copyCurrent()}>{copied ? 'Copied' : 'Copy'}</button>
+                  <button className="mini-action" type="button" onClick={downloadCurrent}>Download .md</button>
                 </div>
 
                 {activeTab === 'brief' && (
@@ -781,7 +881,7 @@ function App() {
                     <div className="output-intro"><strong>Draft from confirmed facts only</strong><span>Anything unresolved stays under To be confirmed.</span></div>
                     <label className="sr-only" htmlFor="brief-draft">Editable project brief</label>
                     <textarea id="brief-draft" className="markdown-editor" value={briefDraft} onChange={(event) => { setBriefDraft(event.target.value); setBriefEdited(true); }} />
-                    {briefEdited && <button className="reset-draft" type="button" onClick={() => { setBriefDraft(briefFromItems(result.items)); setBriefEdited(false); }}><RotateCcw size={13} /> Reset to generated</button>}
+                    {briefEdited && <button className="reset-draft" type="button" onClick={() => { setBriefDraft(briefFromItems(result.items)); setBriefEdited(false); }}>Reset to generated</button>}
                   </div>
                 )}
 
@@ -791,7 +891,7 @@ function App() {
                   <div className="output-content">
                     <label className="sr-only" htmlFor="checklist-draft">Editable deliverables checklist</label>
                     <textarea id="checklist-draft" className="markdown-editor" value={checklistDraft} onChange={(event) => { setChecklistDraft(event.target.value); setChecklistEdited(true); }} />
-                    {checklistEdited && <button className="reset-draft" type="button" onClick={() => { setChecklistDraft(checklistFromItems(result.items)); setChecklistEdited(false); }}><RotateCcw size={13} /> Reset to generated</button>}
+                    {checklistEdited && <button className="reset-draft" type="button" onClick={() => { setChecklistDraft(checklistFromItems(result.items)); setChecklistEdited(false); }}>Reset to generated</button>}
                   </div>
                 )}
               </section>
@@ -800,22 +900,22 @@ function App() {
             {result && stage === 'share' && (
               <section className="card pane-card">
                 <div className="pane-heading"><h3>Share and export</h3></div>
-                <ShareAddons brief={briefDraft} checklist={checklistDraft} questions={questionsMarkdown(questions)} request={requestText} onRestore={(text) => { setRequestText(text); setStage('request'); }} />
+                <ShareAddons brief={briefDraft} checklist={checklistDraft} questions={questionsMarkdown(writtenQuestions)} request={requestText} onRestore={(text) => { setRequestText(text); setStage('request'); }} />
                 <div className="share-list">
                   {[
                     { name: 'Project brief', file: 'brief', text: briefDraft },
                     { name: 'Deliverables checklist', file: 'list', text: checklistDraft },
-                    { name: 'Client questions', file: 'qs', text: questionsMarkdown(questions) },
+                    { name: 'Client questions', file: 'qs', text: questionsMarkdown(writtenQuestions) },
                   ].map((doc) => (
                     <div className="share-row" key={doc.file}>
                       <strong>{doc.name}</strong>
-                      <button className="mini-action" type="button" onClick={() => { void copyText(doc.text); setNotice(`${doc.name} copied.`); }}><Copy size={14} /> Copy</button>
-                      <button className="mini-action" type="button" onClick={() => downloadFile(`briefready-${doc.file}.md`, doc.text)}><ArrowDownToLine size={14} /> Download .md</button>
+                      <button className="mini-action" type="button" onClick={() => { void copyText(doc.text); setNotice(`${doc.name} copied.`); }}>Copy</button>
+                      <button className="mini-action" type="button" onClick={() => downloadFile(`briefready-${doc.file}.md`, doc.text)}>Download .md</button>
                     </div>
                   ))}
                   <div className="share-row">
                     <strong>Client question page</strong>
-                    <button className="mini-action" type="button" disabled={!questions.length} onClick={downloadClientPage}><ArrowDownToLine size={14} /> Download .html</button>
+                    <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={downloadClientPage}>Download .html</button>
                   </div>
                 </div>
               </section>
@@ -825,9 +925,9 @@ function App() {
 
         <section id="how" className="how-section">
           <div className="feature-grid">
-            <FeatureCard color="purple" icon={<ShieldCheck size={21} />} title="Evidence-gated">Every Confirmed or Unclear point quotes the request. The server checks that the quote exists.</FeatureCard>
-            <FeatureCard color="pink" icon={<AlertCircle size={21} />} title="Interpretation-checked">Negation, conditions, contradictions and conflicting dates or numbers go to human review.</FeatureCard>
-            <FeatureCard color="teal" icon={<CheckCircle2 size={21} />} title="Human in control">Every label is editable. Nothing becomes Confirmed without a verified quote or an explicit client-confirmation note.</FeatureCard>
+            <FeatureCard color="purple" title="Evidence-gated">Every Confirmed or Unclear point quotes the request. The server checks that the quote exists.</FeatureCard>
+            <FeatureCard color="pink" title="Interpretation-checked">Negation, conditions, contradictions and conflicting dates or numbers go to human review.</FeatureCard>
+            <FeatureCard color="teal" title="Human in control">Every label is editable. Nothing becomes Confirmed without a verified quote or an explicit client-confirmation note.</FeatureCard>
           </div>
           <section className="card label-guide">
             <span className="eyebrow">THE REVIEW RULES</span>

@@ -1,5 +1,3 @@
-import { ArrowRight } from 'lucide-react';
-
 export type Stage = 'request' | 'review' | 'questions' | 'brief' | 'share';
 
 export interface StageEntry {
@@ -57,7 +55,7 @@ export default function StageNav({ stages, active, next, onSelect }: Props) {
           <strong>{next.title}</strong>
           <p>{next.detail}</p>
           <button type="button" className="next-step-button" onClick={() => onSelect(next.stage)}>
-            {next.action} <ArrowRight size={16} />
+            {next.action}
           </button>
         </div>
       )}
