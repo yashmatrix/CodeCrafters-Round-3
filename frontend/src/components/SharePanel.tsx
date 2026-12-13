@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { Code, Eye, TriangleAlert } from 'lucide-react';
 import CopyButton from './CopyButton';
 import ShareAddons from './ShareAddons';
+import { SharePreviewDoc } from './ShareContent';
 import { buildShareText, checklistText, flaggedCount, MAX_LINK, shareLink, type ShareMode } from '../lib/clientShare';
 import { download } from '../lib/proposal';
 import type { ClientQuestion, EvidenceItem, ProjectType } from '../types';
@@ -12,6 +13,9 @@ interface Props {
   projectType?: ProjectType;
   questions: ClientQuestion[];
   briefEdited: boolean;
+  checklistEdited: boolean;
+  briefDraft: string;
+  checklistDraft: string;
   request: string;
   onRestore: (text: string) => void;
   onReview: () => void;
@@ -24,19 +28,21 @@ const MODES: { id: ShareMode; label: string }[] = [
   { id: 'full', label: 'Full package' },
 ];
 
-export default function SharePanel({ items, projectType, questions, briefEdited, request, onRestore, onReview, onDownloadClientPage }: Props) {
+export default function SharePanel({ items, projectType, questions, briefEdited, checklistEdited, briefDraft, checklistDraft, request, onRestore, onReview, onDownloadClientPage }: Props) {
   const [mode, setMode] = useState<ShareMode>('full');
   const [acknowledged, setAcknowledged] = useState(0);
   const [includeLink, setIncludeLink] = useState(false);
+  const [previewView, setPreviewView] = useState<'preview' | 'source'>('preview');
 
   const list = items ?? [];
   const brief = { title: `Your ${projectType ?? ''} project`, items: list };
+  const drafts = { brief: briefDraft, checklist: checklistDraft };
   const out = useMemo(() => ({
-    selected: buildShareText(mode, brief, questions, list),
-    brief: buildShareText('brief', brief, questions, list),
-    questions: buildShareText('questions', brief, questions, list),
-    full: buildShareText('full', brief, questions, list),
-  }), [mode, items, questions, projectType]);
+    selected: buildShareText(mode, brief, questions, list, drafts),
+    brief: buildShareText('brief', brief, questions, list, drafts),
+    questions: buildShareText('questions', brief, questions, list, drafts),
+    full: buildShareText('full', brief, questions, list, drafts),
+  }), [mode, items, questions, projectType, briefDraft, checklistDraft]);
 
   const empty = !items?.length;
   const flagged = flaggedCount(list);
@@ -46,6 +52,8 @@ export default function SharePanel({ items, projectType, questions, briefEdited,
   const link = shareLink(window.location.origin, out.selected.payload);
   const tooLong = link.length > MAX_LINK;
   const message = includeLink && !tooLong ? `${out.selected.text}\n\nAnswer online: ${link}` : out.selected.text;
+  const withLink = includeLink && !tooLong;
+  const source = withLink ? `${out.selected.markdown}\n\nAnswer online: ${link}` : out.selected.markdown;
   const downloadBrief = () => download('briefready-brief.md', out.brief.markdown, 'text/markdown;charset=utf-8');
 
   function openMail() {
@@ -81,11 +89,24 @@ export default function SharePanel({ items, projectType, questions, briefEdited,
         ))}
       </fieldset>
 
-      <label className="share-group">
-        <span>Preview of what the client receives</span>
-        <textarea className="share-preview" readOnly rows={10} value={empty ? '' : message} />
-      </label>
-      {briefEdited && <p className="share-hint">Built from reviewed items. Hand edits to the brief draft are not included.</p>}
+      <div className="share-group">
+        <div className="share-preview-head">
+          <h4 id="share-preview-label">Preview of what the client receives</h4>
+          <div className="view-toggle" role="group" aria-label="Preview view">
+            <button type="button" aria-pressed={previewView === 'preview'} onClick={() => setPreviewView('preview')}><Eye size={14} strokeWidth={1.75} /> Preview</button>
+            <button type="button" aria-pressed={previewView === 'source'} onClick={() => setPreviewView('source')}><Code size={14} strokeWidth={1.75} /> Markdown</button>
+          </div>
+        </div>
+        {empty ? (
+          <div className="sc-doc"><p className="sc-empty">Nothing to preview yet.</p></div>
+        ) : previewView === 'preview' ? (
+          <SharePreviewDoc payload={out.selected.payload} showQuestions={mode !== 'brief'} link={withLink ? link : undefined} />
+        ) : (
+          <textarea className="share-preview share-source" aria-labelledby="share-preview-label" readOnly spellCheck={false} rows={12} value={source} />
+        )}
+        {!empty && previewView === 'source' && <p className="share-hint">WhatsApp and email send the plain-text version of this. Download brief (.md) saves the Markdown.</p>}
+      </div>
+      {(briefEdited || checklistEdited) && <p className="share-hint">Includes your hand edits. Client quotes and team notes are always removed.</p>}
 
       <div className="share-group">
         <h4>Client link</h4>

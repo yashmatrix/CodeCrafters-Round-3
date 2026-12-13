@@ -22,9 +22,9 @@ const TBC = 'To be confirmed';
 const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim();
 const labelOf = (item: EvidenceItem) => oneLine(item.label.replace(/^Vague:\s*/i, ''));
 
-/** A fact may be shown to the client only if it is confirmed, unflagged and not demo data. */
+/** A fact may be shown to the client only if it is confirmed and unflagged. */
 const isSettled = (item: EvidenceItem) =>
-  item.status === 'Confirmed' && item.flags.length === 0 && !item.team_note?.startsWith('Demo answer');
+  item.status === 'Confirmed' && item.flags.length === 0;
 
 export const flaggedCount = (items: EvidenceItem[]) => items.filter((item) => item.flags.length > 0).length;
 
@@ -51,6 +51,55 @@ function checklistLines(items: EvidenceItem[]): string[] {
   });
 }
 
+export interface ShareDrafts { brief: string; checklist: string }
+
+// A draft bullet reads "label _(client: “quote”)_ (our note: …)". Only the label may leave the app.
+const NOTE = / \(our note: [\s\S]*\)$/;
+const EVIDENCE = / _\([\s\S]*?\)_/;
+const cleanLine = (line: string) => line.replace(NOTE, '').replace(EVIDENCE, '').trimEnd();
+const isSub = (line: string) => line.length >= 2 && line.startsWith('_') && line.endsWith('_');
+
+function itemFor(title: string, items: EvidenceItem[]) {
+  const wanted = oneLine(title);
+  const base = wanted.replace(/ \(\d+\)$/, '');
+  return items.find((i) => oneLine(i.label) === wanted) ?? items.find((i) => oneLine(i.label) === base);
+}
+const unsure = (item?: EvidenceItem) => !!item && item.flags.length > 0;
+
+/**
+ * The brief the team sees, made safe for the client: same sections and order, answers included,
+ * but no title or intro, no client quotes, no team notes, and nothing unsettled stated as fact.
+ */
+export function briefLinesFromDraft(draft: string, items: EvidenceItem[]): string[] {
+  const groups: { title: string; lines: string[] }[] = [{ title: '', lines: [] }];
+  for (const raw of draft.split('\n')) {
+    if (!raw.trim() || raw.startsWith('# ') || isSub(raw)) continue;
+    if (raw.startsWith('## ')) { groups.push({ title: raw.slice(3), lines: [] }); continue; }
+    let line = cleanLine(raw);
+    if (!line.replace(/^-\s*/, '').trim()) continue;
+    const item = itemFor(groups[groups.length - 1].title, items);
+    if (line === '- Confirmed' && unsure(item)) line = `- ${TBC}`;
+    line = line.replace(/^- Answer \(sample\): /, '- Answer: ');
+    groups[groups.length - 1].lines.push(line);
+  }
+  return groups.filter((g) => g.lines.length).flatMap((g) => [...(g.title ? [`## ${g.title}`] : []), ...g.lines]);
+}
+
+export function checklistLinesFromDraft(draft: string, items: EvidenceItem[]): string[] {
+  return draft.split('\n').flatMap((raw) => {
+    if (!raw.trim() || raw.startsWith('# ') || isSub(raw)) return [];
+    const match = /^- \[([ x])\] ([\s\S]*)$/.exec(raw);
+    if (!match) return [cleanLine(raw)];
+    const [, mark, body] = match;
+    const tagged = /^([\s\S]*?)(?: \((excluded|to be confirmed)\))?$/.exec(body);
+    const label = (tagged?.[1] ?? body).trim();
+    if (!label) return [];
+    const tag = tagged?.[2] ?? '';
+    if (mark === 'x' && !tag && unsure(itemFor(label, items))) return [`- [ ] ${label} (to be confirmed)`];
+    return [`- [${mark}] ${label}${tag ? ` (${tag})` : ''}`];
+  });
+}
+
 const toShareQuestions = (questions: ClientQuestion[]): ShareQuestion[] =>
   questions.filter((q) => q.text.trim()).map((q) => ({
     t: oneLine(q.text), p: q.priority, w: oneLine(q.why), s: oneLine(q.suggested_default),
@@ -64,12 +113,15 @@ function questionLines(questions: ShareQuestion[]): string[] {
 }
 
 /** Pure: everything a client can receive is built here. */
-export function buildShareText(mode: ShareMode, brief: ShareBrief, questions: ClientQuestion[], checklist: EvidenceItem[]) {
+export function buildShareText(mode: ShareMode, brief: ShareBrief, questions: ClientQuestion[], checklist: EvidenceItem[], drafts?: ShareDrafts) {
+  // With drafts, the client gets what the Brief and Checklist tabs show, so answers and hand edits stay in step.
+  const briefOut = drafts?.brief.trim() ? briefLinesFromDraft(drafts.brief, brief.items) : briefLines(brief.items);
+  const checklistOut = drafts?.checklist.trim() ? checklistLinesFromDraft(drafts.checklist, checklist) : checklistLines(checklist);
   const payload: SharePayload = {
     v: 1,
     title: oneLine(brief.title),
-    brief: mode === 'questions' ? [] : briefLines(brief.items),
-    checklist: mode === 'full' ? checklistLines(checklist) : [],
+    brief: mode === 'questions' ? [] : briefOut,
+    checklist: mode === 'full' ? checklistOut : [],
     questions: mode === 'brief' ? [] : toShareQuestions(questions),
   };
   const blocks: [string, string[]][] = [];

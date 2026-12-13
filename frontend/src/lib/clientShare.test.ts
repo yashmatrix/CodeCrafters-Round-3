@@ -1,7 +1,7 @@
 import LZString from 'lz-string';
 import { describe, expect, it } from 'vitest';
 import type { ClientQuestion, EvidenceItem } from '../types';
-import { answersFromReply, buildShareText, decodeFragment, encodePayload, formatAnswers } from './clientShare';
+import { answersFromReply, buildShareText, briefLinesFromDraft, checklistLinesFromDraft, decodeFragment, encodePayload, formatAnswers } from './clientShare';
 
 const item = (over: Partial<EvidenceItem>): EvidenceItem => ({
   id: '1', key: null, label: 'Item', kind: 'feature', status: 'Confirmed', polarity: 'required',
@@ -26,18 +26,18 @@ describe('buildShareText', () => {
   it('states only settled items as fact', () => {
     const { payload } = build('brief');
     const facts = payload.brief.slice(0, payload.brief.indexOf('## To be confirmed'));
-    expect(facts).toEqual(['## In scope', '- User login']);
+    expect(facts).toEqual(['## In scope', '- User login', '## Dates, numbers and decisions', '- Budget']);
   });
 
-  it('shows unclear, missing, flagged and demo items as "To be confirmed"', () => {
+  it('shows unclear, missing and flagged items as "To be confirmed"', () => {
     const { text } = build('full');
-    for (const label of ['Payment gateway', 'Deadline', 'Chat', 'Budget']) expect(text).toContain(`${label}: To be confirmed`);
+    for (const label of ['Payment gateway', 'Deadline', 'Chat']) expect(text).toContain(`${label}: To be confirmed`);
     expect(text).not.toContain('## Out of scope');
   });
 
   it('strips flags, notes, reasons and scores', () => {
     const all = JSON.stringify(build('full'));
-    for (const secret of ['internal note', 'flag message', 'check this', 'secret reason', 'Demo answer', 'risk']) {
+    for (const secret of ['internal note', 'flag message', 'check this', 'secret reason', 'risk']) {
       expect(all).not.toContain(secret);
     }
   });
@@ -73,5 +73,40 @@ describe('answers', () => {
     expect(reply).toBe('Q2: What is the deadline?\nA2: 15 December');
     expect(answersFromReply(reply)).toBe('15 December');
     expect(answersFromReply('Budget is ₹40,000.')).toBe('Budget is ₹40,000.');
+  });
+});
+
+describe('drafts', () => {
+  const draft = [
+    '# Project brief (draft)', '_One section for each feature and question._', '',
+    '## User login', '- Confirmed _(client: “users sign in”)_ (our note: internal note)',
+    '## Chat', '- Confirmed',
+    '## Budget', '- Confirmed',
+    '## When is the launch?', '- Answer: Launch on 15 December _(client reply: “15 December”)_',
+    '## Which payment methods?', '- Answer (sample): UPI',
+    '## Empty section', '- ',
+  ].join('\n');
+
+  it('keeps answered questions and removes title, intro, quotes and notes', () => {
+    const lines = briefLinesFromDraft(draft, items);
+    expect(lines).toContain('## When is the launch?');
+    expect(lines).toContain('- Answer: Launch on 15 December');
+    expect(lines.join('\n')).not.toMatch(/internal note|users sign in|15 December”|Project brief|One section/);
+    expect(lines).not.toContain('## Empty section');
+  });
+
+  it('shows demo answers like the brief does, but never states flagged items as fact', () => {
+    const lines = briefLinesFromDraft(draft, items);
+    expect(lines.slice(lines.indexOf('## Chat'), lines.indexOf('## Budget') + 2)).toEqual(['## Chat', '- To be confirmed', '## Budget', '- Confirmed']);
+    expect(lines.slice(lines.indexOf('## User login'))[1]).toBe('- Confirmed');
+    expect(lines).toContain('- Answer: UPI');
+  });
+
+  it('keeps checklist ticks only for settled items and uses the drafts in the payload', () => {
+    const checklist = ['# Deliverables checklist', '- [x] User login', '- [x] Chat', '- [x] Budget', '- [x] Payment gateway (excluded)', '- [ ] Deadline (to be confirmed)', '- [ ] '].join('\n');
+    expect(checklistLinesFromDraft(checklist, items)).toEqual(['- [x] User login', '- [ ] Chat (to be confirmed)', '- [x] Budget', '- [x] Payment gateway (excluded)', '- [ ] Deadline (to be confirmed)']);
+    const { payload } = buildShareText('full', { title: 'Your project', items }, questions, items, { brief: draft, checklist });
+    expect(payload.brief).toContain('- Answer: Launch on 15 December');
+    expect(buildShareText('brief', { title: 'Your project', items }, questions, items, { brief: draft, checklist }).payload.checklist).toEqual([]);
   });
 });

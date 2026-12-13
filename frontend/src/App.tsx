@@ -827,6 +827,18 @@ function App() {
                     <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={() => setChannel('email')}><Mail size={14} strokeWidth={1.5} /> Email</button>
                     <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={() => setChannel('whatsapp')}><MessageCircle size={14} strokeWidth={1.5} /> WhatsApp</button>
                     <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={downloadClientPage}>Download client page (.html)</button>
+                    {questions.length > 0 && EXAMPLES.some((example) => example.value.trim() === result.original_text.trim()) && (
+                      <button className="mini-action" type="button" onClick={() => {
+                        const done = resolveDemo(result);
+                        setResult(done);
+                        setCustomQuestions([]);
+                        setDeletedKeys([]);
+                        setBriefDraft(briefFromItems(done.items));
+                        setChecklistDraft(checklistFromItems(done.items));
+                        setBriefEdited(false);
+                        setChecklistEdited(false);
+                      }}>Fill demo answers</button>
+                    )}
                   </div>
                   <div className="question-list">
                     {questions.map((question, index) => (
@@ -867,18 +879,6 @@ function App() {
                     {!questions.length && <div className="no-questions"><strong>No open questions</strong><span>Add one if you still need something from the client.</span></div>}
                   </div>
                   <button className="mini-action add-question" type="button" onClick={addQuestion}><Plus size={14} strokeWidth={1.5} /> Add question</button>
-                  {questions.length > 0 && EXAMPLES.some((example) => example.value.trim() === result.original_text.trim()) && (
-                    <button className="mini-action add-question" type="button" onClick={() => {
-                      const done = resolveDemo(result);
-                      setResult(done);
-                      setCustomQuestions([]);
-                      setDeletedKeys([]);
-                      setBriefDraft(briefFromItems(done.items));
-                      setChecklistDraft(checklistFromItems(done.items));
-                      setBriefEdited(false);
-                      setChecklistEdited(false);
-                    }}>Fill demo answers</button>
-                  )}
                   {pendingDelete && (
                     <ConfirmDialog
                       title="Delete this question?"
@@ -971,6 +971,9 @@ function App() {
                 projectType={result?.project_type}
                 questions={writtenQuestions}
                 briefEdited={briefEdited}
+                checklistEdited={checklistEdited}
+                briefDraft={briefDraft}
+                checklistDraft={checklistDraft}
                 request={requestText}
                 onRestore={(text) => { setRequestText(text); setStage('request'); }}
                 onReview={() => goToStage('review')}
