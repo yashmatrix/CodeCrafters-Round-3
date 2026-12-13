@@ -72,8 +72,8 @@ export default function History({ versions, update, request, cal, onLog, onApply
         <h3>Approved versions</h3>
         {versions.map((v, i) => (
           <article className="p-version" key={i}>
-            <header><strong>Version {i + 1}{v.accepted && ' · accepted'}</strong><strong>{inr(v.total)}</strong></header>
-            <small>{v.at} · {v.hours} h{v.ref && ` · ref ${v.ref}`}</small>
+            <header><strong>Version {i + 1}{v.accepted && ', accepted'}</strong><strong>{inr(v.total)}</strong></header>
+            <small>{v.at}, {v.hours} h{v.ref && `, ref ${v.ref}`}</small>
             {v.accepted && <p className="p-ok">Accepted by {v.accepted.by}{v.accepted.at && `, ${v.accepted.at}`}. Based on the client's own message, not a signature.</p>}
             <div className="p-actions">
               <label>Actual hours after delivery<input type="number" min="0" value={v.actual ?? ''} onChange={(e) => setActual(i, e.target.value)} /></label>

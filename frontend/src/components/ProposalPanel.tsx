@@ -171,7 +171,7 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
   return (
     <section className="proposal" aria-label="Proposal">
       <div className="p-card">
-        <p className="p-eyebrow">{final ? '✓ Quotation' : '⚠ Preliminary'}</p>
+        <p className="p-state">{final ? 'Quotation' : 'Preliminary quotation'}</p>
         <p className="p-amount">{!ready ? 'Set your rate to see pricing' : !likely ? 'Pricing pending: resolve the scope questions' : final ? inr(total) : `${inr(add(base, 'amount', 0) * cm * taxed)} – ${inr(add(base, 'amount', 2) * cm * taxed)}`}</p>
         <p>{min}–{max} hours, most likely {likely} (base scope).{!final && ' Covers only confirmed or manually estimated work.'}</p>
         {final && <p>Calculated {inr(exact)}, rounding {total >= exact ? '+' : '−'}{inr(Math.abs(total - exact))}. Contingency {cp}%{saved.contingency.trim() === '' ? ` (set from clarity: ${result.score?.risk ?? 'Medium'} risk)` : ''}.</p>}
@@ -234,7 +234,7 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
           const l = line(m.id, m.name, m.hours);
           return (
             <details key={m.id} className="p-row" open={m.status === 'Needs review' || m.status === 'Unconfirmed'}>
-              <summary><span className="p-name">{m.name}</span><span className="p-pill">{m.status}</span><span className="p-price">{m.status === 'Confirmed' ? `${l.hours[1]} h · ${inr(l.amount[1])}` : m.status === 'Optional' ? `+${inr(l.amount[1])} optional` : '₹0'}</span></summary>
+              <summary><span className="p-name">{m.name}</span><span className="p-pill">{m.status}</span><span className="p-price">{m.status === 'Confirmed' ? `${l.hours[1]} h, ${inr(l.amount[1])}` : m.status === 'Optional' ? `+${inr(l.amount[1])} optional` : '₹0'}</span></summary>
               <p>{m.evidence ? `Client wrote: “${m.evidence}”` : m.note ?? 'No supporting quote.'}</p>
               {nonProc(m.id) && <div className="p-edit" role="group" aria-label={`Decide ${m.name}`}>
                 {([['Include in price', 'Confirmed'], ['Make optional', 'Optional'], ['Exclude', 'Excluded']] as const).map(([label, s]) => <button key={s} type="button" aria-pressed={m.status === s} onClick={() => decide(m.id, s)}>{label}</button>)}
@@ -271,7 +271,7 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
         <h3>Not discussed yet</h3>
         <p>The request does not mention these. Decide for each one so the client is not surprised later.</p>
         <ul className="p-list">{gaps.map((g) => (
-          <li key={g.id}><strong>{g.name}</strong> · {adj(g.hours[1])} h{ready && `, ${inr(cost(g.hours[1]))}`}
+          <li key={g.id}><strong>{g.name}</strong>, {adj(g.hours[1])} h{ready && `, ${inr(cost(g.hours[1]))}`}
             <div className="p-edit" role="group" aria-label={`Decide ${g.name}`}>
               <button type="button" onClick={() => decide(g.id, 'Confirmed')}>Include in price</button>
               <button type="button" onClick={() => decide(g.id, 'Optional')}>Offer as optional extra</button>
@@ -292,7 +292,7 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
       {likely > 0 && <fieldset className="p-card">
         <legend>Package options{!final && ' (preliminary until the quote is final)'}</legend>
         {(Object.keys(TIERS) as Tier[]).map((t) => (
-          <label key={t}><span><input type="radio" name="tier" disabled={!final} checked={tier === t} onChange={() => setTier(t)} /> {t}: {inr(tierTotal(t))}{tierExtras(t, modules).length > 0 && ` (adds ${tierExtras(t, modules).map((x) => x.name).join(', ')})`}{budget > 0 && ` · ${tierTotal(t) <= budget ? 'fits' : 'over'} the budget`}</span></label>
+          <label key={t}><span><input type="radio" name="tier" disabled={!final} checked={tier === t} onChange={() => setTier(t)} /> {t}: {inr(tierTotal(t))}{tierExtras(t, modules).length > 0 && ` (adds ${tierExtras(t, modules).map((x) => x.name).join(', ')})`}{budget > 0 && `, ${tierTotal(t) <= budget ? 'fits' : 'over'} the budget`}</span></label>
         ))}
       </fieldset>}
 

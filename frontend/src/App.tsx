@@ -12,6 +12,7 @@ import { resolveDemo } from './lib/demo';
 import { useBrief } from './lib/useBrief';
 import MessageDialog, { type Channel } from './components/MessageDialog';
 import { analyzeRequest, applyReply } from './lib/api';
+import HeroBackground from './components/HeroBackground';
 import FeatureCard from './components/FeatureCard';
 import StatusBadge from './components/StatusBadge';
 import StageNav, { type NextStep, type Stage, type StageEntry } from './components/StageNav';
@@ -153,11 +154,11 @@ function makeClientPage(questions: ClientQuestion[]) {
       ${question.suggested_default ? `<button type="button" onclick="document.getElementById('answer-${index}').value=${escapeHtml(JSON.stringify(question.suggested_default))}">Use suggestion: ${escapeHtml(question.suggested_default)}</button>` : ''}
     </section>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Questions about your project</title><style>
-    body{font:16px/1.55 Inter,system-ui,sans-serif;background:#17181b;color:#d8d6d1;max-width:720px;margin:0 auto;padding:28px;color-scheme:dark}
-    h1{letter-spacing:-1px;line-height:1.1}.question{background:#202226;border:1px solid #34363b;border-radius:12px;padding:20px;margin:16px 0}
-    p{color:#aaa7a1}textarea{box-sizing:border-box;width:100%;font:inherit;border:1px solid #34363b;border-radius:4px;padding:8px;margin:10px 0;background:#1b1d21;color:#f4f3ef}
-    button{font:500 14px Inter,system-ui;border:1px solid #34363b;border-radius:8px;padding:9px 14px;background:#26282d;color:#f4f3ef;cursor:pointer}
-    .primary{background:#3292ed;color:#fff;border:0;border-radius:9999px;padding:12px 20px}.note{color:#85827d;font-size:13px}
+    body{font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#0A0A0C;color:#C9C9D0;max-width:720px;margin:0 auto;padding:28px;color-scheme:dark}
+    h1{font-family:Georgia,"Times New Roman",serif;color:#EDEDF0;letter-spacing:-.02em;line-height:1.1;text-wrap:balance}.question{background:#131316;border:1px solid #2A2A31;border-radius:12px;padding:20px;margin:16px 0}
+    p{color:#8A8A93}textarea{box-sizing:border-box;width:100%;font:inherit;border:1px solid #74747F;border-radius:8px;padding:10px;margin:10px 0;background:#0F0F12;color:#EDEDF0}
+    button{font:600 16px system-ui,sans-serif;min-height:44px;border:1px solid #74747F;border-radius:8px;padding:10px 16px;background:#1C1C21;color:#EDEDF0;cursor:pointer}button:focus-visible,textarea:focus-visible{outline:2px solid #EDEDF0;outline-offset:2px}
+    .primary{background:#fff;color:#0A0A0C;border:0}.note{color:#8A8A93;font-size:14px}
   </style></head><body><h1>A few quick questions</h1><p>Please answer in your own words. Suggested answers are only suggestions: use them or replace them.</p>${cards}
   <button class="primary" type="button" onclick="copyAnswers()">Copy my answers</button> <span class="note" id="message" aria-live="polite"></span>
   <script>function copyAnswers(){const values=[${questions.map((_, index) => `document.getElementById('answer-${index}').value.trim()`).join(',')}].filter(Boolean);const text=values.join('. ');if(navigator.clipboard){navigator.clipboard.writeText(text).then(()=>document.getElementById('message').textContent='Copied. Send this to your freelancer.')}else{window.prompt('Copy your answers',text)}}</script></body></html>`;
@@ -661,22 +662,19 @@ function App() {
         <div className="nav-right">
           <a className="nav-link" href="#how">How it works</a>
           <a className="utility-button" href="#app">Try it</a>
-          <span className="prototype-badge">Evidence-first project briefs</span>
         </div>
       </nav>
 
-      <header className="hero-band" id="top">
-        <div className="sticker-dots" aria-hidden="true">
-          <i className="dot-purple" /><i className="dot-pink" /><i className="dot-orange" />
-          <i className="dot-teal" /><i className="dot-green" /><i className="dot-sky" />
+      <header className="hero" id="top">
+        <div className="hero-copy">
+          <h1>Turn a <span className="mark-circle">vague<svg className="mark-svg" viewBox="0 0 160 56" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M16 31C10 13 58 5 98 7c40 2 60 17 48 31C132 52 70 54 36 48 16 44 8 36 20 24" /></svg></span> client request into a brief you can check.</h1>
+          <p className="hero-lede">Paste what the client wrote. Every point comes back as Confirmed, Unclear or Missing, with their own words beside it. Anything doubtful waits for a person to decide.</p>
+          <div className="hero-actions">
+            <a className="primary-button" href="#app">Paste a request</a>
+            <a className="text-link" href="#how">How the checks work</a>
+          </div>
         </div>
-        <span className="eyebrow hero-eyebrow">BRIEFING, WITHOUT THE GUESSWORK</span>
-        <h1>Turn vague project requests into clear, evidence-backed briefs.</h1>
-        <p>Evidence before label. Every Confirmed or Unclear point quotes the client; anything uncertain goes to a person, never to auto-confirmation.</p>
-        <div className="hero-actions">
-          <a className="primary-button" href="#app">Paste a request</a>
-          <a className="secondary-button" href="#how">See how it works</a>
-        </div>
+        <HeroBackground />
       </header>
 
       <main className="main-container">
@@ -694,7 +692,6 @@ function App() {
         <section className="card input-card">
           <div className="section-heading-row">
             <div>
-              <span className="eyebrow">START WITH THE CLIENT’S WORDS</span>
               <h2>Paste one project request</h2>
               <p className="muted">English or mixed Hinglish. Up to 4,000 characters.</p>
             </div>
@@ -740,10 +737,10 @@ function App() {
             {result && notice && stage !== 'request' && <div className="alert alert-info review-notice" role="status">{notice}</div>}
 
             {result && stage === 'review' && (
-              <>
+              <div className="review-scope">
             <section className="card score-card" aria-label="Clarity and scope risk">
               <div className="score-heading">
-                <div><span className="eyebrow">READINESS SNAPSHOT</span><h2>Clarity and scope risk</h2></div>
+                <div><h2>Clarity and scope risk</h2></div>
                 <div className="score-meta">
                   <span className={`risk-pill risk-${result.score.risk.toLowerCase()}`}>{result.score.risk} risk to start</span>
                   <span className="muted project-type-tag">{result.project_type} request</span>
@@ -775,7 +772,7 @@ function App() {
             </section>
               <section className="card pane-card original-pane">
                 <div className="pane-heading">
-                  <div><span className="eyebrow">SOURCE</span><h3>Original request</h3></div>
+                  <div><h3>Original request</h3></div>
                   <span className="pane-count">{result.original_text.length} chars</span>
                 </div>
                 <div className="original-copy" aria-label="Original request with evidence highlights">
@@ -801,7 +798,7 @@ function App() {
               </section>
               <section className="card pane-card items-pane">
                 <div className="pane-heading">
-                  <div><span className="eyebrow">REVIEW EACH POINT</span><h3>Requirements</h3></div>
+                  <div><h3>Requirements</h3></div>
                 </div>
                 <RequirementsReview
                   items={result.items}
@@ -816,7 +813,7 @@ function App() {
                   onConfirmWithNote={confirmWithNote}
                 />
               </section>
-              </>
+              </div>
             )}
 
             {result && stage === 'questions' && (
@@ -892,7 +889,7 @@ function App() {
                 </section>
             <section className="card answer-card" ref={replySectionRef}>
               <div className="answer-heading">
-                <div><span className="eyebrow">CLOSE THE LOOP</span><h2>Answer-back loop</h2><p className="muted">Paste the client’s reply. Answers are matched to open questions, checked again, and added with the reply as the source.</p></div>
+                <div><h2>Answer-back loop</h2><p className="muted">Paste the client’s reply. Answers are matched to open questions, checked again, and added with the reply as the source.</p></div>
               </div>
               <label className="sr-only" htmlFor="client-reply">Client reply</label>
               <textarea id="client-reply" className="reply-input" value={replyText} onChange={(event) => setReplyText(event.target.value)} placeholder="Paste the client's response here…" />
@@ -985,12 +982,11 @@ function App() {
 
         <section id="how" className="how-section">
           <div className="feature-grid">
-            <FeatureCard color="purple" title="Evidence-gated">Every Confirmed or Unclear point quotes the request. The server checks that the quote exists.</FeatureCard>
-            <FeatureCard color="pink" title="Interpretation-checked">Negation, conditions, contradictions and conflicting dates or numbers go to human review.</FeatureCard>
-            <FeatureCard color="teal" title="Human in control">Every label is editable. Nothing becomes Confirmed without a verified quote or an explicit client-confirmation note.</FeatureCard>
+            <FeatureCard title="Evidence-gated">Every Confirmed or Unclear point quotes the request. The server checks that the quote exists.</FeatureCard>
+            <FeatureCard title="Interpretation-checked">Negation, conditions, contradictions and conflicting dates or numbers go to human review.</FeatureCard>
+            <FeatureCard title="Human in control">Every label is editable. Nothing becomes Confirmed without a verified quote or an explicit client-confirmation note.</FeatureCard>
           </div>
           <section className="card label-guide">
-            <span className="eyebrow">THE REVIEW RULES</span>
             <h2>How every point is labelled</h2>
             <div className="label-guide-grid">
               <div><StatusBadge status="Confirmed" /><p>Stated clearly in the request. Quote shown. No review flag.</p></div>

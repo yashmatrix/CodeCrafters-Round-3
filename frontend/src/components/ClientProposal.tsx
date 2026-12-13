@@ -21,7 +21,7 @@ export default function ClientProposal({ code }: { code: string }) {
   return (
     <main className="proposal client-proposal">
       <div className="p-card">
-        <p className="p-eyebrow">Proposal from {data.business}</p>
+        <h1 className="p-title">Proposal from {data.business}</h1>
         {expired && <p className="p-warn" role="alert">This quote has expired. Please ask {data.business} to confirm the price.</p>}
         <div className="p-preview" dangerouslySetInnerHTML={{ __html: mdToHtml(data.doc) }} />
         <button type="button" onClick={() => window.print()}>Save as PDF</button>

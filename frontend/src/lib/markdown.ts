@@ -18,9 +18,9 @@ export function mdToHtml(md: string): string {
 /** Standalone page for download or print. A brand name adds a header band; print rules keep tables from splitting. */
 export const toHtml = (md: string, brand?: string) =>
   `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(brand ? `Proposal from ${brand}` : 'Proposal')}</title><style>`
-  + 'body{font:15px/1.55 Inter,system-ui,sans-serif;max-width:760px;margin:0 auto;padding:0 16px 48px;color:#1a1a1a}'
-  + 'header{margin:0 -16px 24px;padding:20px 16px;background:#f6f5f4;border-bottom:1px solid #e6e6e6;font-weight:700;font-size:18px;letter-spacing:-.25px}'
-  + 'h1{font-size:28px;letter-spacing:-1px;margin:24px 0 8px}h2{font-size:18px;letter-spacing:-.25px;margin:28px 0 8px}'
+  + 'body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:760px;margin:0 auto;padding:0 16px 48px;color:#1a1a1a}'
+  + 'header{margin:0 -16px 24px;padding:20px 16px;background:#F0F0F3;font-family:Georgia,serif;font-weight:600;font-size:20px;letter-spacing:-.01em}'
+  + 'h1{font-family:Georgia,serif;font-size:32px;letter-spacing:-.02em;margin:24px 0 8px}h2{font-family:Georgia,serif;font-size:20px;margin:28px 0 8px}'
   + 'table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ddd;padding:8px;text-align:left}td:last-child,th:last-child{text-align:right}'
   + '@media print{header{background:none}h2{break-after:avoid}table,li{break-inside:avoid}}'
   + `</style>${brand ? `<header>${esc(brand)}</header>` : ''}${mdToHtml(md)}`;

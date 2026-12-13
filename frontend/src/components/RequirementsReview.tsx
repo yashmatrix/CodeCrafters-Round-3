@@ -198,7 +198,7 @@ function RequirementRow({
       {expanded && !editing && (
         <div className="req-details" id={detailsId}>
           <div className="req-block">
-            <span className="eyebrow">{item.quote ? (item.source === 'Request' ? 'IN THE CLIENT’S WORDS' : `FROM ${item.source.toUpperCase()}`) : 'NO CLIENT QUOTE'}</span>
+            <span className="field-note">{item.quote ? (item.source === 'Request' ? 'In the client’s words' : `From ${item.source.toLowerCase()}`) : 'No client quote'}</span>
             <div className="item-evidence">
               {item.quote
                 ? <>“{item.quote}”</>

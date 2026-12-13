@@ -34,7 +34,7 @@ export default function Provenance({ items }: { items: EvidenceItem[] }) {
   return (
     <section className="card pane-card prov" aria-label="Where each point came from">
       <div className="pane-heading">
-        <div><span className="eyebrow">TRACEABILITY</span><h3>Where each point came from</h3></div>
+        <div><h3>Where each point came from</h3></div>
         <button className="mini-action" type="button" onClick={() => setOpen(allOpen ? new Set() : new Set(items.map((item) => item.id)))}>{allOpen ? 'Collapse all' : 'Expand all'}</button>
       </div>
       <p className="muted prov-intro">Every point in the brief traces back to the client’s own words, a client reply, or a change you made.</p>
@@ -69,17 +69,17 @@ export default function Provenance({ items }: { items: EvidenceItem[] }) {
                   <div className="prov-body" id={panelId}>
                     {item.quote && (
                       <div className="prov-block">
-                        <span className="eyebrow">{item.source === 'Client reply' ? 'FROM THE CLIENT’S REPLY' : 'IN THE CLIENT’S WORDS'}</span>
+                        <span className="field-note">{item.source === 'Client reply' ? 'From the client’s reply' : 'In the client’s words'}</span>
                         <blockquote><Quote size={14} strokeWidth={1.75} />{item.quote}</blockquote>
                       </div>
                     )}
                     <div className="prov-block">
-                      <span className="eyebrow">WHY IT IS LABELLED {item.status.toUpperCase()}</span>
+                      <span className="field-note">Why it is labelled {item.status}</span>
                       <p><CornerDownRight size={14} strokeWidth={1.75} />{item.reason}</p>
                     </div>
                     {item.team_note && (
                       <div className="prov-block">
-                        <span className="eyebrow">OUR NOTE</span>
+                        <span className="field-note">Our note</span>
                         <p><StickyNote size={14} strokeWidth={1.75} />{item.team_note}</p>
                       </div>
                     )}

@@ -144,8 +144,7 @@ export default function BriefEditor({ kind, value, view, onChange }: Props) {
     } else if (type === 'h2') {
       rows.push(
         <div key={index} className="be-section">
-          <span className="eyebrow">SECTION</span>
-          <input data-line={index} className="be-input be-heading" aria-label="Section heading" value={raw.slice(3)} onChange={(event) => setLine(index, `## ${event.target.value}`)} />
+                    <input data-line={index} className="be-input be-heading" aria-label="Section heading" value={raw.slice(3)} onChange={(event) => setLine(index, `## ${event.target.value}`)} />
         </div>,
       );
     } else if (type === 'sub') {
@@ -198,11 +197,11 @@ export default function BriefEditor({ kind, value, view, onChange }: Props) {
   return (
     <div className="be-split" ref={root}>
       <section className="be-pane" aria-label="Edit lines">
-        <span className="eyebrow">EDIT EACH LINE</span>
+        <h3 className="sc-heading">Edit each line</h3>
         <div className="be-form">{rows}</div>
       </section>
       <section className="be-pane be-pane-preview" aria-label="Preview">
-        <span className="eyebrow">PREVIEW</span>
+        <h3 className="sc-heading">Preview</h3>
         <BriefPreview value={value} />
       </section>
     </div>

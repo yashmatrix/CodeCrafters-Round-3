@@ -26,25 +26,25 @@ export function SharePreviewDoc({ payload, showQuestions, link }: { payload: Sha
     <div className="sc-doc">
       {payload.brief.length > 0 && (
         <section className="sc-section" aria-label="Project brief">
-          <span className="eyebrow">PROJECT BRIEF</span>
+          <h2 className="sc-heading">Project brief</h2>
           <BriefPreview value={payload.brief.join('\n')} />
         </section>
       )}
       {payload.checklist.length > 0 && (
         <section className="sc-section" aria-label="Deliverables checklist">
-          <span className="eyebrow">DELIVERABLES CHECKLIST</span>
+          <h2 className="sc-heading">Deliverables checklist</h2>
           <BriefPreview value={payload.checklist.join('\n')} />
         </section>
       )}
       {showQuestions && (
         <section className="sc-section" aria-label="Questions for you">
-          <span className="eyebrow">QUESTIONS FOR YOU</span>
+          <h2 className="sc-heading">Questions for you</h2>
           <QuestionsReadOnly questions={payload.questions} />
         </section>
       )}
       {link && (
         <section className="sc-section sc-link" aria-label="Answer online">
-          <span className="eyebrow">ANSWER ONLINE</span>
+          <h2 className="sc-heading">Answer online</h2>
           <p>{link}</p>
         </section>
       )}

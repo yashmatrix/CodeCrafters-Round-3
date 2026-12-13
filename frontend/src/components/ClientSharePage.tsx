@@ -21,7 +21,6 @@ function Content({ data }: { data: SharePayload }) {
   return (
     <>
       <header className="cp-hero">
-        <span className="eyebrow">SHARED WITH YOU</span>
         <h1>{data.title}</h1>
         <p className="cp-privacy"><Lock size={13} strokeWidth={1.75} aria-hidden="true" /> This page is not stored. Anyone with the link can read it.</p>
       </header>
