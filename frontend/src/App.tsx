@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import Provenance from './components/Provenance';
-import ShareAddons from './components/ShareAddons';
+import SharePanel from './components/SharePanel';
+import { answersFromReply } from './lib/clientShare';
 import RequirementsReview, { type NewRequirement } from './components/RequirementsReview';
 import { Code, Copy, LoaderCircle, Mail, MessageCircle, PencilLine, Plus, Trash2 } from 'lucide-react';
 import BriefEditor, { type OutputView } from './components/BriefEditor';
@@ -532,14 +533,15 @@ function App() {
   }
 
   async function applyClientReply() {
-    if (!result || !replyText.trim()) {
+    const reply = answersFromReply(replyText).trim();
+    if (!result || !reply) {
       setNotice('Paste the client’s reply before applying it.');
       return;
     }
     setReplyLoading(true);
     setNotice('');
     try {
-      const response = await applyReply(result.original_text, result.project_type, result.items, replyText.trim());
+      const response = await applyReply(result.original_text, result.project_type, result.items, reply);
       setResult((current) => current ? {
         ...current,
         items: response.items,
@@ -638,7 +640,7 @@ function App() {
     { id: 'review', label: 'Review', status: locked ? 'Analyze first' : `${openItems} not confirmed`, count: openItems, locked, done: !locked && !openItems },
     { id: 'questions', label: 'Questions', status: locked ? 'Analyze first' : `${questions.length} to ask or review`, count: questions.length, locked, done: !locked && !questions.length },
     { id: 'brief', label: 'Brief', status: locked ? 'Analyze first' : 'Ready to check', locked },
-    { id: 'share', label: 'Share', status: locked ? 'Analyze first' : 'Copy or download', locked },
+    { id: 'share', label: 'Share', status: locked ? 'Nothing to share yet' : 'Copy or send' },
   ];
   const nextStep: NextStep | null = !result ? null : questions.length ? {
     title: `Answer ${questions.length} open question${questions.length === 1 ? '' : 's'}`,
@@ -893,14 +895,14 @@ function App() {
                 <div><span className="eyebrow">CLOSE THE LOOP</span><h2>Answer-back loop</h2><p className="muted">Paste the client’s reply. Answers are matched to open questions, checked again, and added with the reply as the source.</p></div>
               </div>
               <label className="sr-only" htmlFor="client-reply">Client reply</label>
-              <textarea id="client-reply" className="reply-input" maxLength={3000} value={replyText} onChange={(event) => setReplyText(event.target.value)} placeholder="Paste the client's response here…" />
+              <textarea id="client-reply" className="reply-input" value={replyText} onChange={(event) => setReplyText(event.target.value)} placeholder="Paste the client's response here…" />
               <div className="reply-actions">
-                <button className="primary-button" type="button" disabled={replyLoading || !replyText.trim()} onClick={() => void applyClientReply()}>
+                <button className="primary-button" type="button" disabled={replyLoading || !replyText.trim() || answersFromReply(replyText).length > 3000} onClick={() => void applyClientReply()}>
                   {replyLoading && <LoaderCircle size={14} strokeWidth={1.5} className="spin" />}
                   {replyLoading ? 'Applying…' : 'Apply client reply'}
                 </button>
                 <button className="secondary-button small-secondary" type="button" onClick={() => setReplyText('Launch on 15 December. Customers will pay by UPI or cash on delivery. About 40 products, 5 pages, I will send the content and photos. Budget ₹40,000, 2 rounds of revisions.')}>Insert sample reply</button>
-                <span className="character-count">{replyText.length} / 3000</span>
+                <span className="character-count">{answersFromReply(replyText).length} / 3000</span>
               </div>
 
               {replyResult && (
@@ -963,28 +965,17 @@ function App() {
               </>
             )}
 
-            {result && stage === 'share' && (
-              <section className="card pane-card">
-                <div className="pane-heading"><h3>Share and export</h3></div>
-                <ShareAddons brief={briefDraft} checklist={checklistDraft} questions={questionsMarkdown(writtenQuestions)} request={requestText} onRestore={(text) => { setRequestText(text); setStage('request'); }} />
-                <div className="share-list">
-                  {[
-                    { name: 'Project brief', file: 'brief', text: briefDraft },
-                    { name: 'Deliverables checklist', file: 'list', text: checklistDraft },
-                    { name: 'Client questions', file: 'qs', text: questionsMarkdown(writtenQuestions) },
-                  ].map((doc) => (
-                    <div className="share-row" key={doc.file}>
-                      <strong>{doc.name}</strong>
-                      <button className="mini-action" type="button" onClick={() => { void copyText(doc.text); setNotice(`${doc.name} copied.`); }}>Copy</button>
-                      <button className="mini-action" type="button" onClick={() => downloadFile(`briefready-${doc.file}.md`, doc.text)}>Download .md</button>
-                    </div>
-                  ))}
-                  <div className="share-row">
-                    <strong>Client question page</strong>
-                    <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={downloadClientPage}>Download .html</button>
-                  </div>
-                </div>
-              </section>
+            {stage === 'share' && (
+              <SharePanel
+                items={result?.items ?? null}
+                projectType={result?.project_type}
+                questions={writtenQuestions}
+                briefEdited={briefEdited}
+                request={requestText}
+                onRestore={(text) => { setRequestText(text); setStage('request'); }}
+                onReview={() => goToStage('review')}
+                onDownloadClientPage={downloadClientPage}
+              />
             )}
           </div>
         </div>

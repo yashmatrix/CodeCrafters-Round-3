@@ -1,0 +1,20 @@
+.share-panel { gap: 20px; }
+.share-page { width: min(720px, 100% - 32px); margin: 0 auto; padding: 32px 0 64px; display: grid; gap: 16px; overflow-wrap: anywhere; }
+.share-page h1 { margin: 0; color: var(--ink); font-size: 32px; line-height: 1.15; letter-spacing: -1px; }
+.share-page h2, .share-page h3 { margin: 8px 0 0; color: var(--ink); }
+.share-page p { margin: 4px 0; }
+.share-card { padding: 24px; }
+.share-box { margin: 0; padding: 16px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface-subtle); }
+.share-box p { margin: 0 0 8px; }
+.share-box p:last-child { margin: 0; }
+.share-box svg { vertical-align: text-bottom; }
+.share-group { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.share-group h4, .share-group legend { margin: 0; padding: 0; color: var(--ink); font-size: 15px; font-weight: 600; }
+.share-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.share-choice { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-right: 16px; justify-self: start; }
+.share-choice input { width: 18px; height: 18px; accent-color: var(--primary); }
+.share-hint { margin: 0; color: var(--muted); font-size: 14px; }
+.share-button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface-raised); color: var(--ink); font-size: 14px; font-weight: 500; }
+.share-link-button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--primary); text-decoration: underline; }
+.share-preview, .share-card textarea { width: 100%; padding: 8px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface-subtle); color: var(--ink); font-size: 15px; resize: vertical; }
+.share-card textarea { margin: 8px 0; }
