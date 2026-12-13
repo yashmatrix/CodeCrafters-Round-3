@@ -1,5 +1,5 @@
 [
-  {"id": "pages", "name": "Website pages", "match": "web ?site|landing page|\\bpages?\\b", "tasks": [["Layout and navigation", 2, 4, 6], ["Page sections", 4, 6, 10], ["Responsive styling", 2, 3, 5]]},
+  {"id": "pages", "name": "Website pages", "match": "landing page|\\bpages?\\b", "tasks": [["Layout and navigation", 2, 4, 6], ["Page sections", 4, 6, 10], ["Responsive styling", 2, 3, 5]], "weak": "web ?site", "unless": "store|shop|e-?commerce|\\bapp\\b"},
   {"id": "contact", "name": "Contact form", "match": "contact|enquiry", "tasks": [["Form and validation", 1, 2, 3], ["Email delivery", 1, 1, 2]]},
   {"id": "catalog", "name": "Product catalog", "match": "catalog|product (list|page)|products? (dikh|show)", "tasks": [["Product data model", 2, 3, 4], ["Listing and detail pages", 4, 6, 9], ["Search and categories", 2, 3, 5]]},
   {"id": "cart", "name": "Shopping cart", "match": "\\bcart\\b", "tasks": [["Add, update and remove", 3, 4, 6], ["Totals and saved cart", 3, 4, 6]]},
@@ -10,7 +10,11 @@
   {"id": "gateway", "name": "Online payment gateway", "match": "payment gateway|razorpay|stripe|\\bupi\\b|online payments?", "tasks": [["Provider setup", 2, 3, 5], ["Checkout integration", 5, 7, 10], ["Webhooks and failures", 3, 4, 5]]},
   {"id": "receipts", "name": "Receipts and reconciliation", "match": "receipt|reconcil|invoice", "tasks": [["Receipt generation", 3, 4, 6], ["Payment matching report", 3, 4, 6]]},
   {"id": "admin", "name": "Admin dashboard", "match": "admin|dashboard", "tasks": [["Admin login and roles", 3, 4, 6], ["Data tables and editing", 5, 8, 12], ["Summary view", 2, 4, 6]]},
-  {"id": "auth", "name": "Customer accounts", "match": "log ?in|sign ?up|accounts?\\b", "tasks": [["Sign up and login", 3, 5, 7], ["Password reset and profile", 3, 5, 7]]},
+  {"id": "auth", "name": "Customer accounts", "match": "log ?in|sign ?up|customer accounts?|user accounts?|create (an )?account|register", "tasks": [["Sign up and login", 3, 5, 7], ["Password reset and profile", 3, 5, 7]]},
   {"id": "bookings", "name": "Bookings", "match": "booking|appointment|slot", "tasks": [["Slots and availability", 4, 6, 9], ["Booking and cancellation", 4, 6, 9]]},
-  {"id": "chat", "name": "In-app chat", "match": "\\bchat\\b", "tasks": [["Messaging screen", 4, 6, 9], ["Delivery and history", 4, 8, 12]]}
+  {"id": "chat", "name": "In-app chat", "match": "\\bchat\\b", "tasks": [["Messaging screen", 4, 6, 9], ["Delivery and history", 4, 8, 12]]},
+  {"id": "hosting", "name": "Hosting and domain setup", "match": "(?!)", "addon": true, "tasks": [["Domain and DNS", 1, 2, 3], ["Hosting and deployment setup", 2, 3, 4]]},
+  {"id": "seo", "name": "Basic SEO setup", "match": "(?!)", "addon": true, "tasks": [["Meta tags and sitemap", 2, 3, 4], ["Page speed basics", 1, 2, 3]]},
+  {"id": "legal", "name": "Privacy policy and terms pages", "match": "(?!)", "addon": true, "tasks": [["Policy pages (client supplies the text)", 1, 1, 2]]},
+  {"id": "content", "name": "Product or content entry", "match": "(?!)", "addon": true, "tasks": [["Initial entry of up to 20 items with photos", 3, 4, 6]]}
 ]

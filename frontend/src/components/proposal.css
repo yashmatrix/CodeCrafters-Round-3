@@ -46,3 +46,19 @@
 .proposal .p-preview th, .proposal .p-preview td { padding:8px 6px; border-bottom:1px solid var(--hairline,#34363b); background:transparent; color:inherit; font-size:12px; text-align:left; text-transform:none; }
 .proposal .p-preview td:last-child, .proposal .p-preview th:last-child { text-align:right; }
 .proposal .p-preview ul { margin:0; padding-left:18px; list-style:disc; }
+.proposal textarea { padding:8px 10px; border:1px solid var(--hairline,#34363b); border-radius:6px; background:var(--surface,#202226); color:var(--ink,#f4f3ef); font:inherit; resize:vertical; }
+.proposal select { min-height:36px; padding:0 10px; border:1px solid var(--hairline,#34363b); border-radius:6px; background:var(--surface,#202226); color:var(--ink,#f4f3ef); font-size:13px; }
+.proposal .p-inline { flex-direction:row; align-items:center; gap:8px; }
+.proposal .p-pay { margin:12px 0 0; padding:0; border:0; }
+.proposal .p-ok { color:var(--accent-green,#1aae39); }
+.proposal .p-warn { padding:8px 12px; border:1px solid var(--accent-orange,#dd5b00); border-radius:8px; }
+.proposal .p-add { color:var(--accent-green,#1aae39); }
+.proposal .p-del { color:var(--accent-orange,#dd5b00); text-decoration:line-through; }
+.proposal .p-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.proposal .p-button { display:inline-flex; align-items:center; min-height:34px; margin:12px 8px 0 0; padding:6px 14px; border:1px solid var(--primary,#3292ed); border-radius:8px; background:var(--primary,#3292ed); color:#fff; font-size:12px; font-weight:500; text-decoration:none; }
+.proposal .p-button[aria-disabled="true"], .proposal button:disabled { opacity:.5; cursor:not-allowed; }
+.proposal .view-toggle { display:inline-flex; flex-wrap:wrap; gap:4px; }
+.proposal button[aria-pressed="true"] { outline:1px solid var(--ink,#f4f3ef); }
+.client-proposal { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+.client-proposal .p-preview { max-height:none; }
+@media print { .client-proposal .p-card:last-child, .client-proposal button { display:none; } }
