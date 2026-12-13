@@ -1,0 +1,157 @@
+/* One component system for the five stages, following design.md: black canvas,
+   sharp corners, 1px rules, white actions, red only for "you are here". */
+:root { --r-sm: 0; --r-md: 0; --r-lg: 0; --r-pill: 0; --unclear: #7CC4FF; --unclear-bg: rgba(124,196,255,.12);
+  --missing: #FF8A80; --missing-bg: rgba(255,138,128,.12); --missing-soft: #FF8A80; --flag-text: var(--text);
+  --sticker-purple: #FF8A80; --sticker-green: #72d88a; --on-light-muted: #4A4A52; }
+::selection { background: var(--text); color: var(--bg); }
+.review-scope { --primary: #FFF; --primary-active: #C9C9D0; --primary-subtle: rgba(237,237,240,.08); --on-primary: #0A0A0C; }
+
+/* Panels: schematic corner marks */
+.workspace .card { position: relative; padding: 32px; background: var(--surface); }
+.workspace .card::before, .workspace .card::after { content: ""; position: absolute; width: 10px; height: 10px; border: solid var(--line-strong); pointer-events: none; }
+.workspace .card::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
+.workspace .card::after { right: -1px; bottom: -1px; border-width: 0 1px 1px 0; }
+.stage-panel h2, .stage-panel h3 { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-24); letter-spacing: -.02em; line-height: 1.15; color: var(--text); text-wrap: balance; }
+.stage-panel p { text-wrap: pretty; }
+
+/* Controls */
+.workspace :is(textarea, select, input:not([type=checkbox], [type=radio]), .question-input, .item-label-input) { min-height: 44px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--bg); color: var(--text); font: inherit; font-size: var(--fs-16); }
+.workspace :is(button, select, summary) { cursor: pointer; }
+.workspace button:disabled { cursor: not-allowed; opacity: .45; }
+.workspace :is(.mini-action, .secondary-button, .share-button, .example-button, .clear-button, .utility-button) { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font-size: var(--fs-14); transition: background-color .15s var(--ease), transform .15s var(--ease); }
+.workspace :is(.mini-action, .secondary-button, .share-button, .example-button, .clear-button, .req-chip):hover:not(:disabled) { background: var(--surface-raised); }
+.workspace .req-chip[aria-pressed="true"]:hover { background: var(--text); }
+.workspace button:active:not(:disabled) { transform: translateY(1px); }
+.workspace .tabs, .workspace .view-toggle { gap: 0; padding: 0; border: 0; }
+.workspace :is(.tabs, .view-toggle) button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); }
+.workspace :is(.tabs, .view-toggle) button + button { margin-left: -1px; }
+.workspace :is(.tabs button[aria-selected="true"], .view-toggle button[aria-pressed="true"]) { background: var(--primary); color: var(--on-primary); }
+
+/* Stage rail: nodes on a wire, like the hero diagram */
+.workspace .stage-rail { padding: 0; border: 0; background: none; }
+.stage-button { min-height: 56px; }
+.stage-node { position: relative; z-index: 1; width: 11px; height: 11px; flex: none; margin: 6px 6px 0; border: 1px solid var(--text-muted); background: var(--bg); transform: rotate(45deg); }
+.stage-list li.is-done .stage-node { background: var(--text); border-color: var(--text); }
+.stage-button[aria-current="step"] .stage-node { background: var(--accent); border-color: var(--accent); }
+.stage-list li:not(:last-child)::after, .stage-list li.is-done:not(:last-child)::after { left: 21px; top: 30px; bottom: -20px; width: 1px; background: var(--line-strong); }
+.stage-count { background: none; color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Status: icon, word and colour; no filled pills */
+.workspace :is(.status-badge, .risk-pill, .review-badge, .neutral-badge, .req-pill, .p-pill) { padding-inline: 0; border: 0; background: none; }
+
+/* Review: score reads as a ledger, not five boxes */
+.score-grid { gap: 24px; margin-top: 24px; }
+.score-grid > div { min-height: 0; padding: 0; border: 0; }
+.score-grid strong { font-family: var(--font-display); font-size: var(--fs-32); }
+.score-grid > div span, .progress-legend { font-size: var(--fs-14); }
+.progress-track { height: 4px; }
+.progress-legend i, .highlight-legend i { border-radius: 0; }
+.gate-row { border: 0; font-size: var(--fs-14); }
+.highlight-unclear { background: var(--unclear-bg); }
+
+/* Lists: space and surface separate items */
+.workspace :is(.req-list, .share-group, .p-list) { border: 0; background: none; }
+.workspace .req-list > * { margin-bottom: 8px; border: 0; background: var(--surface-subtle); }
+.workspace :is(.question-card, .item-card, .share-box, .p-card, .prov, .sc-doc, .original-copy) { padding: 20px; border: 1px solid var(--line); background: var(--surface-subtle); }
+.question-card { margin-bottom: 16px; }
+.question-card p, .pane-footnote { font-size: var(--fs-14); max-width: 65ch; }
+.workspace :is(.sc-section + .sc-section, .p-row, .p-list li, .sc-section .md-h2) { border-top: 0; }
+.sc-number { background: none; border: 0; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) { .workspace .card { padding: 20px 16px; } .score-grid { grid-template-columns: repeat(2, 1fr); gap: 16px; } }
+.workspace .priority-select :is(button, select) { border: 1px solid var(--line-strong); background: transparent; }
+
+/* Share: compact radios */
+.workspace .share-group { gap: 0; }
+.workspace .share-group legend { margin-bottom: 8px; }
+.workspace .share-choice { min-height: 30px; }
+.workspace .share-choice input[type=radio] { width: 14px; height: 14px; margin: 0; }
+
+/* Dropdowns: our own arrow, clear of the text and the edge */
+.workspace select:not([multiple]) { appearance: none; padding-right: 44px; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23EDEDF0' stroke-width='1.5'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 16px center; }
+
+/* Proposal buttons: compact and outlined; only Save terms is solid */
+.workspace .proposal :is(button, .p-button) { min-height: 36px; margin: 8px 8px 0 0; padding: 6px 12px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); }
+.workspace .proposal button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); outline: 0; }
+.workspace .proposal .p-primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.workspace .proposal .p-primary:hover { background: var(--primary-active); }
+.workspace .proposal .p-edit { gap: 8px; margin: 0; }
+.workspace .proposal .p-edit button { margin: 0; }
+.workspace .proposal .p-list li { padding: 8px 0; }
+
+/* Rate and terms, and how the client pays */
+.workspace .proposal .p-pay { margin-top: 32px; }
+.workspace .proposal .p-pay legend { margin-bottom: 12px; padding: 0; }
+.workspace .proposal .p-pay > button { margin-top: 0; }
+.workspace .proposal .p-pay .p-edit { align-items: flex-end; gap: 12px; margin-top: 16px; }
+.workspace .proposal .p-pay .p-edit label { width: 180px; }
+.workspace .proposal .p-pay .p-edit button { min-height: 32px; margin-bottom: 6px; padding: 4px 10px; }
+.workspace .proposal .p-pay > button:last-child { margin-top: 16px; }
+
+/* Client view and internal breakdown: one heading scale, one rhythm */
+.workspace .proposal .p-preview { padding: 16px 20px 24px; line-height: 1.5; }
+.workspace .proposal .p-preview :is(h1, h2, h3, h4) { margin: 24px 0 8px; font-family: var(--font-display); line-height: 1.25; letter-spacing: 0; }
+.workspace .proposal .p-preview h1 { font-size: var(--fs-24); }
+.workspace .proposal .p-preview h2 { font-size: var(--fs-20); }
+.workspace .proposal .p-preview h3 { margin-top: 16px; font-size: var(--fs-16); }
+.workspace .proposal .p-preview h4 { font-size: var(--fs-14); }
+.workspace .proposal .p-preview :first-child { margin-top: 0; }
+.workspace .proposal .p-preview h2 + h3 { margin-top: 8px; }
+.workspace .proposal .p-preview :is(p, ul) { margin-block: 0 8px; }
+.workspace .proposal .p-preview li { margin: 0 0 4px; padding: 0; }
+
+@media (pointer: coarse) { .workspace .proposal :is(button, .p-button), .workspace .proposal .p-pay .p-edit button, .workspace .share-choice { min-height: 44px; } }
+
+/* Request actions on one line */
+.input-card .character-count { display: block; margin: 6px 0 0; text-align: right; }
+.workspace .input-actions { gap: 6px; }
+.workspace .input-actions :is(button, select) { min-height: 40px; padding-block: 6px; padding-left: 10px; font-size: var(--fs-14); white-space: nowrap; }
+.workspace .input-actions button { padding-right: 10px; }
+.workspace .input-actions select:not([multiple]) { padding-right: 32px; background-position: right 10px center; }
+.input-actions .project-type-label { gap: 6px; margin-right: auto; white-space: nowrap; }
+@media (min-width: 1280px) { .workspace .input-actions { flex-wrap: nowrap; } }
+@media (pointer: coarse) { .workspace .input-actions :is(button, select) { min-height: 44px; } }
+
+/* No visible page scrollbar; scrolling itself is unchanged */
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
+
+/* Navbar floats clear over the hero, then turns solid */
+.top-nav { transition: background-color .25s var(--ease); }
+.top-nav.over-hero { background: transparent; }
+.hero-track { margin-top: -64px; }
+.hero { top: 0; min-height: 100vh; min-height: 100svh; }
+.hero-inner { padding-top: 88px; }
+
+/* "vague" is marked once you start scrolling */
+.hero-mark { position: relative; isolation: isolate; background: none; color: var(--text); animation: none; transition: color .3s var(--ease); }
+.hero-mark::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .35s var(--ease); }
+.hero-track[data-marked="true"] .hero-mark { color: var(--on-primary); }
+.hero-track[data-marked="true"] .hero-mark::before { transform: scaleX(1); }
+
+/* How it works: heading in the middle, bracketed cards around it */
+.how-track { height: 280vh; }
+.how-stage { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto 1fr; gap: 24px 48px; padding: 88px 0 48px; }
+.how-stage h2 { grid-area: 2 / 1 / 3 / 3; justify-self: center; max-width: 18ch; margin: 0; text-align: center; font-family: var(--font-display); font-size: clamp(2rem, 5vw, 3.75rem); line-height: 1.05; letter-spacing: -.02em; color: var(--text); text-wrap: balance; }
+.how-card { position: relative; max-width: 24rem; padding: 20px 24px; border: 1px solid var(--line); background: var(--surface); opacity: 0; }
+.how-card:nth-of-type(1) { grid-area: 1 / 1; align-self: center; justify-self: start; }
+.how-card:nth-of-type(2) { grid-area: 1 / 2; align-self: end; justify-self: end; }
+.how-card:nth-of-type(3) { grid-area: 3 / 1 / 4 / 3; align-self: center; justify-self: center; }
+.how-card h3 { margin: 0 0 8px; color: var(--text); font-size: var(--fs-18); }
+.how-card p { margin: 0; color: var(--text-body); font-size: var(--fs-16); }
+.how-card::before, .how-card::after, .how-card i::before, .how-card i::after { content: ""; position: absolute; width: 8px; height: 8px; border: solid var(--text-muted); }
+.how-card::before { top: -4px; left: -4px; border-width: 1px 0 0 1px; }
+.how-card::after { top: -4px; right: -4px; border-width: 1px 1px 0 0; }
+.how-card i::before { bottom: -4px; left: -4px; border-width: 0 0 1px 1px; }
+.how-card i::after { bottom: -4px; right: -4px; border-width: 0 1px 1px 0; }
+@media (max-width: 760px) {
+  .how-stage { display: flex; flex-direction: column; justify-content: center; gap: 16px; padding-top: 72px; }
+  .how-card:nth-of-type(n) { align-self: stretch; max-width: none; padding: 14px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-track { margin-top: -64px; }
+  .hero-mark { color: var(--on-primary); }
+  .hero-mark::before { transform: none; }
+  .how-track, .how-stage { height: auto; }
+  .how-stage { position: static; }
+}

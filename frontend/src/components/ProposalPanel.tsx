@@ -30,7 +30,6 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
   const text = result.original_text;
   const [saved, setSaved] = useState(load);
   const [draft, setDraft] = useState(saved);
-  const [open, setOpen] = useState(() => !valid(saved));
   const [project, setProject] = useState<Project>(() => ({ ...EMPTY_PROJECT, ...readStore<Partial<Project>>('project', text, {}) }));
   const [manual, setManual] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
@@ -142,7 +141,7 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
     if (!valid(draft)) return setMessage('Enter a business name, an hourly rate and weekly hours.');
     if (!payOk(draft)) return setMessage('The payment schedule must add up to 100%.');
     try { localStorage.setItem(KEY, JSON.stringify(draft)); } catch { /* kept for this visit only */ }
-    setSaved(draft); setOpen(false); setMessage('');
+    setSaved(draft); setMessage('');
   };
   const applyFactor = (f: number) => {
     const next = { ...saved, factor: String(f) };
@@ -188,8 +187,8 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
         <label className="p-inline"><input type="checkbox" checked={project.approved} onChange={(e) => patchProject({ approved: e.target.checked })} /> The client confirmed the brief (in BriefReady, by email or on a call)</label>
       </div>
 
-      <details className="p-card" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary>{ready ? 'Rate and terms' : 'Setup required: rate and terms'}</summary>
+      <div className="p-card">
+        <h3>{ready ? 'Rate and terms' : 'Setup required: rate and terms'}</h3>
         <div className="p-grid">
           {TEXT_FIELDS.map(([k, l]) => field(k, l, 'text'))}
           {NUM_FIELDS.map(([k, l]) => field(k, l, 'number'))}
@@ -214,16 +213,16 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
         <details><summary>Standard terms in the proposal</summary>
           {(['responsibilities', 'done', 'ownership'] as const).map((k) => <label key={k}>{{ responsibilities: 'Client responsibilities', done: 'Definition of done', ownership: 'Ownership and IP' }[k]}<textarea rows={3} value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /></label>)}
         </details>
-        <button type="button" onClick={save}>Save terms</button>
+        <button type="button" className="p-primary" onClick={save}>Save terms</button>
         <p role="status">{message}</p>
-      </details>
+      </div>
 
       <div className="p-card">
         <h3>This project</h3>
         <div className="p-grid">
           <label>Client name<input value={project.client} onChange={(e) => patchProject({ client: e.target.value })} /></label>
           <label>Start date<input type="date" value={project.start} onChange={(e) => patchProject({ start: e.target.value })} /></label>
-          <label>Client budget (₹){detected && !project.budget ? ` — found in the request: ${inr(detected)}` : ''}<input type="number" min="0" value={project.budget} placeholder={detected ? String(detected) : ''} onChange={(e) => patchProject({ budget: e.target.value })} /></label>
+          <label>Client budget (₹){detected && !project.budget ? `. Found in the request: ${inr(detected)}` : ''}<input type="number" min="0" value={project.budget} placeholder={detected ? String(detected) : ''} onChange={(e) => patchProject({ budget: e.target.value })} /></label>
           <label>Proposal language<select value={project.lang} onChange={(e) => patchProject({ lang: e.target.value as Lang })}><option value="en">English</option><option value="hi">Hinglish</option></select></label>
         </div>
       </div>

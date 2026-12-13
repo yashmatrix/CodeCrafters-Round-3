@@ -1,0 +1,42 @@
+import { useEffect, useRef } from 'react';
+import { smoothProgress } from '../lib/scrollProgress';
+
+const CARDS = [
+  ['Evidence-gated', 'Every Confirmed or Unclear point quotes the request. The server checks that the quote exists.'],
+  ['Interpretation-checked', 'Negation, conditions, contradictions and conflicting dates or numbers go to human review.'],
+  ['Human in control', 'Every label is editable. Nothing becomes Confirmed without a verified quote or an explicit client-confirmation note.'],
+];
+
+export default function HowItWorks() {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const track = ref.current;
+    if (!track) return;
+    const cards = Array.from(track.querySelectorAll<HTMLElement>('.how-card'));
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const scroll = smoothProgress(track, (progress) => {
+      cards.forEach((card, i) => {
+        const shown = still.matches ? 1 : Math.min(1, Math.max(0, (progress - 0.08 - i * 0.26) / 0.18));
+        card.style.opacity = String(shown);
+        card.style.transform = `translateY(${(1 - shown) * 16}px)`;
+      });
+    });
+    return scroll.destroy;
+  }, []);
+
+  return (
+    <div className="how-track" ref={ref}>
+      <div className="how-stage">
+        <h2>Every point has to earn its label</h2>
+        {CARDS.map(([title, text]) => (
+          <article className="how-card" key={title}>
+            <i aria-hidden="true" />
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}

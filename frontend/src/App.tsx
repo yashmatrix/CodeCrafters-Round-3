@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Provenance from './components/Provenance';
 import SharePanel from './components/SharePanel';
 import { answersFromReply } from './lib/clientShare';
@@ -13,7 +13,7 @@ import { useBrief } from './lib/useBrief';
 import MessageDialog, { type Channel } from './components/MessageDialog';
 import { analyzeRequest, applyReply } from './lib/api';
 import HeroBackground from './components/HeroBackground';
-import FeatureCard from './components/FeatureCard';
+import HowItWorks from './components/HowItWorks';
 import StatusBadge from './components/StatusBadge';
 import StageNav, { type NextStep, type Stage, type StageEntry } from './components/StageNav';
 import type {
@@ -191,6 +191,14 @@ function App() {
   const [outputView, setOutputView] = useState<OutputView>('form');
   const [showProposal, setShowProposal] = useState(false);
   const replySectionRef = useRef<HTMLDivElement | null>(null);
+  const [overHero, setOverHero] = useState(true);
+  useEffect(() => {
+    const check = () => setOverHero((document.getElementById('top')?.getBoundingClientRect().bottom ?? 0) > 64);
+    check();
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check); };
+  }, []);
   const brief = useBrief(result, [...(result?.questions ?? []).filter((q) => !deletedKeys.includes(q.key)), ...customQuestions].filter((q) => q.text.trim()), briefDraft, setBriefDraft);
 
   const questions = [
@@ -657,7 +665,7 @@ function App() {
 
   return (
     <div className="app-shell">
-      <nav className="top-nav">
+      <nav className={`top-nav${overHero ? ' over-hero' : ''}`}>
         <a className="wordmark" href="#top" aria-label="BriefReady home">BriefReady</a>
         <div className="nav-right">
           <a className="nav-link" href="#how">How it works</a>
@@ -665,16 +673,20 @@ function App() {
         </div>
       </nav>
 
-      <header className="hero" id="top">
-        <div className="hero-copy">
-          <h1>Turn a <span className="mark-circle">vague<svg className="mark-svg" viewBox="0 0 160 56" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M16 31C10 13 58 5 98 7c40 2 60 17 48 31C132 52 70 54 36 48 16 44 8 36 20 24" /></svg></span> client request into a brief you can check.</h1>
-          <p className="hero-lede">Paste what the client wrote. Every point comes back as Confirmed, Unclear or Missing, with their own words beside it. Anything doubtful waits for a person to decide.</p>
-          <div className="hero-actions">
-            <a className="primary-button" href="#app">Paste a request</a>
-            <a className="text-link" href="#how">How the checks work</a>
+      <header className="hero-track" id="top">
+        <div className="hero">
+          <HeroBackground />
+          <div className="hero-inner">
+            <div className="hero-copy">
+              <h1>Turn a <mark className="hero-mark">vague</mark> client request into a brief you can check.</h1>
+              <p className="hero-lede">Paste what the client wrote. Every point comes back as Confirmed, Unclear or Missing, with their own words beside it. Anything doubtful waits for a person to decide.</p>
+              <div className="hero-actions">
+                <a className="primary-button" href="#app">Paste a request</a>
+                <a className="text-link" href="#how">How the checks work</a>
+              </div>
+            </div>
           </div>
         </div>
-        <HeroBackground />
       </header>
 
       <main className="main-container">
@@ -693,9 +705,8 @@ function App() {
           <div className="section-heading-row">
             <div>
               <h2>Paste one project request</h2>
-              <p className="muted">English or mixed Hinglish. Up to 4,000 characters.</p>
+              <p className="muted">English or mixed Hinglish, up to 4,000 characters. No account needed.</p>
             </div>
-            <span className="privacy-note">No account or database</span>
           </div>
           <label className="sr-only" htmlFor="request-text">Project request</label>
           <textarea
@@ -720,14 +731,13 @@ function App() {
                 <option value="content">Content</option>
               </select>
             </label>
-            <span className="input-spacer" />
             <span className="muted try-label">Try:</span>
             {EXAMPLES.map((example) => (
               <button className="example-button" key={example.label} type="button" disabled={loading} onClick={() => insertExample(example.value)}>{example.label}</button>
             ))}
             <button className="clear-button" type="button" onClick={clearAll}>Clear all</button>
-            <span className="character-count">{requestText.length} / 4000</span>
           </div>
+          <span className="character-count">{requestText.length} / 4000</span>
           {error && <div className="alert alert-error" role="alert">{error}</div>}
           {notice && !result && <div className="alert alert-info" role="status">{notice}</div>}
         </section>
@@ -763,11 +773,7 @@ function App() {
                 <div><strong>{result.score.flagged}</strong><span>Flagged for review</span></div>
                 <div><strong>{result.score.undecided}</strong><span>Undecided items</span></div>
               </div>
-              <div className="gate-row">
-                <span>Gate 1: {result.quote_gate}</span>
-                <span>Gate 2: interpretation check</span>
-                <span>Gate 3: {result.project_type} checklist</span>
-              </div>
+              <p className="gate-row">Checked in three passes: {result.quote_gate.replace(/\.$/, '')}, then interpretation, then the {result.project_type} checklist.</p>
               {result.notice && <p className="engine-notice">{result.notice}</p>}
             </section>
               <section className="card pane-card original-pane">
@@ -780,7 +786,7 @@ function App() {
                     <mark
                       key={`${segment.item.id}-${index}`}
                       className={segment.item.status === 'Confirmed' ? 'highlight-confirmed' : 'highlight-unclear'}
-                      title={`${segment.item.label} — ${segment.item.status}`}
+                      title={`${segment.item.label}: ${segment.item.status}`}
                       role="button"
                       tabIndex={0}
                       onClick={() => segment.item && setFocusItem({ id: segment.item.id, tick: Date.now() })}
@@ -794,7 +800,7 @@ function App() {
                   <span><i className="legend-confirmed" /> Confirmed</span>
                   <span><i className="legend-unclear" /> Unclear</span>
                 </div>
-                <p className="pane-footnote">Select a highlighted quote to jump to its item. Solid green underline = Confirmed; dashed amber underline = Unclear.</p>
+                <p className="pane-footnote">Select a highlighted quote to jump to its item. Solid green underline = Confirmed; dashed blue underline = Unclear.</p>
               </section>
               <section className="card pane-card items-pane">
                 <div className="pane-heading">
@@ -981,11 +987,7 @@ function App() {
         </div>
 
         <section id="how" className="how-section">
-          <div className="feature-grid">
-            <FeatureCard title="Evidence-gated">Every Confirmed or Unclear point quotes the request. The server checks that the quote exists.</FeatureCard>
-            <FeatureCard title="Interpretation-checked">Negation, conditions, contradictions and conflicting dates or numbers go to human review.</FeatureCard>
-            <FeatureCard title="Human in control">Every label is editable. Nothing becomes Confirmed without a verified quote or an explicit client-confirmation note.</FeatureCard>
-          </div>
+          <HowItWorks />
           <section className="card label-guide">
             <h2>How every point is labelled</h2>
             <div className="label-guide-grid">

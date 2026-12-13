@@ -1,0 +1,83 @@
+/* Copied unchanged from hero-background.html. Timing is driven by scroll in HeroBackground.tsx. */
+    .hb-root {
+      --ease: cubic-bezier(.4, 0, .2, 1);
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+      background: #0A0A0C;
+    }
+    .hb-svg {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .hb-o { transform-box: fill-box; transform-origin: center; }
+    .hb-pulse, .hb-beam, .hb-ring, .hb-flash { opacity: 0; }
+    .hb-vig {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, #0A0A0C 0%, rgba(10,10,12,.92) 22%, rgba(10,10,12,.55) 40%, rgba(10,10,12,0) 62%),
+        linear-gradient(180deg, rgba(10,10,12,.6) 0%, rgba(10,10,12,0) 18%, rgba(10,10,12,0) 80%, rgba(10,10,12,.5) 100%);
+    }
+
+    @keyframes hb-fade { from { opacity: 0; } }
+    @keyframes hb-pop { from { opacity: 0; transform: scale(.4); } }
+    @keyframes hb-trace {
+      0% { stroke-dashoffset: 1; opacity: .95; }
+      60% { stroke-dashoffset: 0; opacity: .95; }
+      100% { stroke-dashoffset: 0; opacity: var(--o, .3); }
+    }
+    @keyframes hb-flow {
+      0% { stroke-dashoffset: .1; opacity: 0; }
+      3% { opacity: 1; }
+      13% { opacity: 1; }
+      16%, 100% { stroke-dashoffset: -1; opacity: 0; }
+    }
+    @keyframes hb-sweep {
+      0% { transform: translateX(0); opacity: 0; }
+      3% { opacity: 1; }
+      15% { opacity: 1; }
+      18%, 100% { transform: translateX(104px); opacity: 0; }
+    }
+    @keyframes hb-flash {
+      0% { opacity: 0; }
+      4% { opacity: 1; }
+      12% { opacity: .8; }
+      24%, 100% { opacity: 0; }
+    }
+    @keyframes hb-ring {
+      0% { opacity: .9; transform: scale(1); }
+      10% { opacity: 0; transform: scale(3.2); }
+      100% { opacity: 0; transform: scale(3.2); }
+    }
+    @keyframes hb-blink {
+      0%, 100% { opacity: .55; }
+      10%, 22% { opacity: 1; }
+      34% { opacity: .55; }
+    }
+    @keyframes hb-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .7; } }
+
+    @media (max-width: 767px) {
+      .hb-svg {
+        inset: auto;
+        right: -40px;
+        bottom: 0;
+        width: 960px;
+        height: auto;
+        aspect-ratio: 2000 / 900;
+      }
+      .hb-detail { display: none; }
+      .hb-amb { animation: none !important; }
+      .hb-vig {
+        background: linear-gradient(180deg, #0A0A0C 0%, rgba(10,10,12,.8) 42%, rgba(10,10,12,.15) 100%);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .hb-root * { animation: none !important; }
+    }
+    .hb-root[data-paused="true"] * { animation-play-state: paused !important; }

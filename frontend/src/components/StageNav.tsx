@@ -27,9 +27,9 @@ export default function StageNav({ stages, active, next, onSelect }: Props) {
   return (
     <aside className="stage-rail">
       <nav aria-label="Project stages">
-        <p className="stage-title">Project stages</p>
+        <p className="sr-only">Project stages</p>
         <ol className="stage-list">
-          {stages.map((stage, index) => (
+          {stages.map((stage) => (
             <li key={stage.id} className={stage.done ? 'is-done' : ''}>
               <button
                 type="button"
@@ -38,7 +38,7 @@ export default function StageNav({ stages, active, next, onSelect }: Props) {
                 disabled={stage.locked}
                 onClick={() => onSelect(stage.id)}
               >
-                <span className="stage-number">{index + 1}</span>
+                <span className="stage-node" aria-hidden="true" />
                 <span className="stage-text">
                   <strong>{stage.label}</strong>
                   <small>{stage.status}</small>
@@ -51,7 +51,6 @@ export default function StageNav({ stages, active, next, onSelect }: Props) {
       </nav>
       {next && next.stage !== active && (
         <div className="next-step">
-          <span>Next step</span>
           <strong>{next.title}</strong>
           <p>{next.detail}</p>
           <button type="button" className="next-step-button" onClick={() => onSelect(next.stage)}>
