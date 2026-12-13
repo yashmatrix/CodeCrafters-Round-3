@@ -1,182 +1,158 @@
 diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
-index 8b49c9d..59bf96c 100644
+index 8b49c9d..b7857c6 100644
 --- a/frontend/src/App.tsx
 +++ b/frontend/src/App.tsx
-@@ -1,6 +1,7 @@
+@@ -1,5 +1,6 @@
  import { useMemo, useRef, useState } from 'react';
  import Provenance from './components/Provenance';
++import ReviewList, { type NewRequirement } from './components/ReviewList';
  import ShareAddons from './components/ShareAddons';
-+import RequirementsReview, { type NewRequirement } from './components/RequirementsReview';
  import {
    AlertCircle,
-   ArrowDownToLine,
 @@ -182,6 +183,7 @@ function App() {
    const [notice, setNotice] = useState('');
    const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
    const [copied, setCopied] = useState(false);
-+  const [focusItem, setFocusItem] = useState<{ id: string; tick: number } | null>(null);
++  const [focusRequest, setFocusRequest] = useState<{ id: string; n: number } | null>(null);
    const replySectionRef = useRef<HTMLDivElement | null>(null);
  
    const questions = result?.questions ?? [];
-@@ -249,21 +251,100 @@ function App() {
-     replaceItems(nextItems);
+@@ -328,6 +330,90 @@ function App() {
+     setNotice('Client confirmation note recorded. The brief now includes this item.');
    }
  
--  function setItemStatus(item: EvidenceItem, nextStatus: Status) {
--    if (nextStatus === 'Confirmed') {
-+  function saveItemEdit(item: EvidenceItem, rawLabel: string, nextStatus: Status) {
-+    const label = rawLabel.trim();
-+    if (!label) {
-+      setNotice('A requirement needs a description.');
-+      return false;
-+    }
-+    const labelChanged = label !== item.label;
-+    const statusChanged = nextStatus !== item.status;
-+    if (!labelChanged && !statusChanged) return true;
-+    if (statusChanged && nextStatus === 'Confirmed') {
-       const locked = item.flags.length > 0 || item.kind === 'missing' || item.kind === 'vague' || !item.quote;
-       if (locked) {
-         setNotice('This item cannot be auto-confirmed. Accept a suggested reading where available, or add a note recording the client’s confirmation.');
--        return;
-+        return false;
-       }
-     }
--    updateItem(item.id, (current) => ({
--      ...current,
--      status: nextStatus,
-+    updateItem(item.id, (current) => {
-+      const next: EvidenceItem = { ...current, label, status: nextStatus, edited: true };
-+      if (statusChanged && nextStatus === 'Confirmed') next.reason = 'Manually marked Confirmed after review; quote is present.';
-+      // A reworded claim must be reviewed again before it counts as Confirmed.
-+      if (labelChanged && nextStatus === 'Confirmed') {
-+        next.status = 'Unclear';
-+        next.flags = [{ type: 'fuzzy', message: 'Description edited after confirmation. Add a client confirmation note.' }];
-+      }
-+      return next;
++  function editItem(itemId: string, label: string, reason: string) {
++    updateItem(itemId, (current) => {
++      const labelChanged = label !== current.label;
++      return {
++        ...current,
++        label,
++        reason: reason || current.reason,
++        edited: true,
++        // A reworded claim must be reviewed again before it counts as Confirmed.
++        ...(labelChanged && current.status === 'Confirmed' ? {
++          status: 'Unclear' as Status,
++          flags: [{ type: 'fuzzy' as const, message: 'Description edited after confirmation. Add a client confirmation note.' }],
++        } : {}),
++      };
 +    });
-+    setNotice(labelChanged && nextStatus === 'Confirmed'
-+      ? 'Description changed, so this item moved back to Unclear until the client confirms it.'
-+      : 'Item updated. The generated brief uses Confirmed items only.');
-+    return true;
++    setNotice('Requirement updated.');
 +  }
 +
-+  function deleteItem(item: EvidenceItem) {
++  function deleteItem(itemId: string) {
 +    if (!result) return;
-+    let nextItems = result.items.filter((candidate) => candidate.id !== item.id);
-+    if (item.group_id) {
-+      // A conflict needs two sides: if only one is left, it is no longer in conflict.
-+      const remaining = nextItems.filter((candidate) => candidate.group_id === item.group_id);
-+      if (remaining.length === 1) {
-+        nextItems = nextItems.map((candidate) => candidate.group_id === item.group_id ? {
-+          ...candidate,
++    const target = result.items.find((item) => item.id === itemId);
++    let nextItems = result.items.filter((item) => item.id !== itemId);
++    if (target?.group_id) {
++      // A conflict needs two sides. If only one is left, it is no longer in conflict.
++      const remaining = nextItems.filter((item) => item.group_id === target.group_id);
++      if (remaining.length < 2) {
++        nextItems = nextItems.map((item) => item.group_id === target.group_id ? {
++          ...item,
 +          group_id: null,
-+          flags: candidate.flags.filter((flag) => flag.type !== 'conflict' && flag.type !== 'tension'),
-+        } : candidate);
++          flags: item.flags.filter((flag) => flag.type !== 'conflict' && flag.type !== 'tension'),
++        } : item);
 +      }
 +    }
 +    replaceItems(nextItems);
-+    setNotice(`Removed “${item.label}”.`);
++    setNoteDrafts((current) => {
++      const { [itemId]: _removed, ...rest } = current;
++      return rest;
++    });
++    setNotice(`Deleted “${target?.label ?? 'requirement'}”.`);
 +  }
 +
-+  function addRequirement(draft: NewRequirement) {
-+    if (!result) return false;
-+    const label = draft.label.trim();
-+    const note = draft.note.trim();
-+    if (!label) {
-+      setNotice('Describe the requirement before adding it.');
-+      return false;
-+    }
-+    if (draft.status === 'Confirmed' && !note) {
-+      setNotice('A requirement you add can only be Confirmed with a note on how the client confirmed it.');
-+      return false;
-+    }
++  function addRequirement(value: NewRequirement): string | null {
++    if (!result) return 'Analyze a request first.';
++    const label = value.label.trim();
++    if (!label) return 'Give the requirement a short title.';
++    if (value.status === 'Confirmed' && !value.note.trim()) return 'To mark it Confirmed, say how the client confirmed it.';
 +    const id = `manual-${Date.now().toString(36)}`;
-+    const open = draft.status !== 'Confirmed';
++    const questionText = value.question.trim();
++    const defaults: Record<Status, string> = {
++      Confirmed: 'Added by you. The client confirmation is recorded in the team note.',
++      Unclear: 'Added by you. Wanted, but not defined yet.',
++      Missing: 'Added by you. Needs a decision from the client.',
++    };
 +    const item: EvidenceItem = {
 +      id,
 +      key: null,
 +      label,
-+      kind: draft.kind,
-+      status: draft.status,
-+      polarity: open ? 'undecided' : 'required',
++      kind: value.status === 'Missing' ? 'missing' : 'feature',
++      status: value.status,
++      polarity: value.status === 'Confirmed' ? 'required' : 'undecided',
 +      quote: null,
 +      start: null,
 +      end: null,
-+      source: open ? 'Added manually' : 'Client confirmation note',
-+      reason: open ? 'Added by you. The client has not settled this yet.' : 'Added by you; you recorded that the client confirmed this point.',
++      source: value.status === 'Confirmed' ? 'Client confirmation note' : 'Added by you',
++      reason: value.reason.trim() || defaults[value.status],
 +      flags: [],
-+      questions: open ? [{
-+        key: `question-${id}`,
-+        text: draft.status === 'Missing' ? `What is the decision on: ${label}?` : `Can you clarify: ${label}?`,
-+        why: 'You added this requirement and it still needs the client’s answer.',
-+        suggested_default: 'To be decided with the client',
++      questions: value.status !== 'Confirmed' && questionText ? [{
++        key: `${id}-q`,
++        text: questionText,
++        why: 'You added this requirement and asked for the client’s decision.',
++        suggested_default: 'Ask the client to decide.',
 +        priority: 2,
 +      }] : [],
 +      suggested_reading: null,
 +      group_id: null,
 +      condition: null,
-       edited: true,
--      reason: nextStatus === 'Confirmed' ? 'Manually marked Confirmed after review; quote is present.' : current.reason,
--    }));
--    setNotice('Item updated. The generated brief uses Confirmed items only.');
-+      team_note: open ? null : note,
++      edited: true,
++      team_note: value.status === 'Confirmed' ? value.note.trim() : null,
 +    };
 +    replaceItems([...result.items, item]);
-+    setFocusItem({ id, tick: Date.now() });
-+    setNotice('Requirement added.');
-+    return true;
-   }
- 
-   function acceptSuggestedReading(item: EvidenceItem) {
-@@ -436,6 +517,11 @@ function App() {
++    setNotice(`Added “${label}” as ${value.status}.`);
++    return null;
++  }
++
+   function editQuestion(key: string, text: string) {
+     if (!result) return;
+     const items = result.items.map((item) => ({
+@@ -436,6 +522,11 @@ function App() {
      return segments;
    }, [result]);
  
-+  const statusCounts: Record<Status, number> = {
-+    Confirmed: result ? result.items.filter((item) => item.status === 'Confirmed').length : 0,
-+    Unclear: result ? result.items.filter((item) => item.status === 'Unclear').length : 0,
-+    Missing: result ? result.items.filter((item) => item.status === 'Missing').length : 0,
-+  };
++  const statusMix = (['Confirmed', 'Unclear', 'Missing'] as Status[]).map((label) => {
++    const count = result ? result.items.filter((item) => item.status === label).length : 0;
++    const total = result?.items.length ?? 0;
++    return { label, count, percent: total ? Math.round((count / total) * 100) : 0 };
++  });
    const openItems = result ? result.items.filter((item) => item.status !== 'Confirmed').length : 0;
    const highPriority = questions.filter((question) => question.priority === 3).length;
    const locked = !result;
-@@ -553,8 +639,15 @@ function App() {
+@@ -553,9 +644,14 @@ function App() {
                    <span className="muted project-type-tag">{result.project_type} request</span>
                  </div>
                </div>
 -              <div className="progress-track" role="img" aria-label={`${result.score.confirmed} of ${result.score.total} items clear`}>
 -                <span style={{ width: `${result.score.total ? (result.score.confirmed / result.score.total) * 100 : 0}%` }} />
-+              <div className="progress-track" role="img" aria-label={`${statusCounts.Confirmed} confirmed, ${statusCounts.Unclear} unclear and ${statusCounts.Missing} missing, out of ${result.items.length} items`}>
-+                {(['Confirmed', 'Unclear', 'Missing'] as const).map((status) => statusCounts[status] > 0 && (
-+                  <span key={status} className={`seg-${status.toLowerCase()}`} style={{ width: `${(statusCounts[status] / result.items.length) * 100}%` }} title={`${status}: ${statusCounts[status]}`} />
-+                ))}
-+              </div>
-+              <div className="progress-legend" aria-hidden="true">
-+                {(['Confirmed', 'Unclear', 'Missing'] as const).map((status) => (
-+                  <span key={status}><i className={`seg-${status.toLowerCase()}`} />{status} {result.items.length ? Math.round((statusCounts[status] / result.items.length) * 100) : 0}%</span>
++              <div className="progress-track" role="img" aria-label={`${statusMix.map((part) => `${part.count} ${part.label.toLowerCase()} (${part.percent}%)`).join(', ')} of ${statusMix.reduce((sum, part) => sum + part.count, 0)} items`}>
++                {statusMix.filter((part) => part.count > 0).map((part) => (
++                  <span key={part.label} className={`progress-${part.label.toLowerCase()}`} style={{ flexGrow: part.count }} title={`${part.label}: ${part.count} (${part.percent}%)`} />
 +                ))}
                </div>
++              <ul className="progress-legend" aria-hidden="true">
++                {statusMix.map((part) => <li key={part.label}><i className={`progress-${part.label.toLowerCase()}`} />{part.label} <b>{part.percent}%</b></li>)}
++              </ul>
                <div className="score-grid">
                  <div><strong>{result.score.confirmed} of {result.score.total}</strong><span>Clear</span></div>
-@@ -583,9 +676,9 @@ function App() {
+                 <div><strong>{result.score.vague_terms}</strong><span>Vague terms</span></div>
+@@ -583,9 +679,9 @@ function App() {
                        title={`${segment.item.label} — ${segment.item.status}`}
                        role="button"
                        tabIndex={0}
 -                      onClick={() => document.getElementById(`item-${segment.item?.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-+                      onClick={() => segment.item && setFocusItem({ id: segment.item.id, tick: Date.now() })}
++                      onClick={() => setFocusRequest({ id: segment.item!.id, n: Date.now() })}
                        onKeyDown={(event) => {
 -                        if (event.key === 'Enter' || event.key === ' ') document.getElementById(`item-${segment.item?.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-+                        if ((event.key === 'Enter' || event.key === ' ') && segment.item) setFocusItem({ id: segment.item.id, tick: Date.now() });
++                        if (event.key === 'Enter' || event.key === ' ') setFocusRequest({ id: segment.item!.id, n: Date.now() });
                        }}
                      >{segment.text}</mark>
                    ) : <span key={`text-${index}`}>{segment.text}</span>)}
-@@ -598,66 +691,20 @@ function App() {
-               </section>
-               <section className="card pane-card items-pane">
-                 <div className="pane-heading">
--                  <div><span className="eyebrow">REVIEW EACH POINT</span><h3>Items</h3></div>
--                  <span className="pane-count">{result.items.length} items</span>
--                </div>
+@@ -601,63 +697,19 @@ function App() {
+                   <div><span className="eyebrow">REVIEW EACH POINT</span><h3>Items</h3></div>
+                   <span className="pane-count">{result.items.length} items</span>
+                 </div>
 -                <div className="item-list">
 -                  {result.items.length ? result.items.map((item) => (
 -                    <article className={`item-card ${item.flags.length && item.status !== 'Confirmed' ? 'item-needs-review' : ''}`} id={`item-${item.id}`} key={item.id}>
@@ -233,273 +209,110 @@ index 8b49c9d..59bf96c 100644
 -                      )}
 -                    </article>
 -                  )) : <p className="empty-note">Nothing detected. Try a little more detail.</p>}
-+                  <div><span className="eyebrow">REVIEW EACH POINT</span><h3>Requirements</h3></div>
-                 </div>
-+                <RequirementsReview
+-                </div>
++                <ReviewList
 +                  items={result.items}
 +                  noteDrafts={noteDrafts}
-+                  focus={focusItem}
-+                  onNoteDraftChange={(id, value) => setNoteDrafts((current) => ({ ...current, [id]: value }))}
-+                  onSaveEdit={saveItemEdit}
++                  focusRequest={focusRequest}
++                  onNoteDraft={(id, value) => setNoteDrafts((current) => ({ ...current, [id]: value }))}
++                  onSetStatus={setItemStatus}
++                  onEdit={editItem}
 +                  onDelete={deleteItem}
 +                  onAdd={addRequirement}
 +                  onAcceptReading={acceptSuggestedReading}
-+                  onUseConflictValue={useConflictValue}
++                  onUseConflict={useConflictValue}
 +                  onConfirmWithNote={confirmWithNote}
 +                />
                </section>
                </>
              )}
-diff --git a/frontend/src/components/RequirementsReview.tsx b/frontend/src/components/RequirementsReview.tsx
+diff --git a/frontend/src/components/ReviewList.tsx b/frontend/src/components/ReviewList.tsx
 new file mode 100644
-index 0000000..9dc7c3f
+index 0000000..7ef9760
 --- /dev/null
-+++ b/frontend/src/components/RequirementsReview.tsx
-@@ -0,0 +1,301 @@
-+import { useEffect, useState, type ReactNode } from 'react';
-+import { AlertCircle, Check, CheckCircle2, ChevronDown, CircleDashed, CircleHelp, Pencil, Plus, Trash2, X } from 'lucide-react';
++++ b/frontend/src/components/ReviewList.tsx
+@@ -0,0 +1,308 @@
++import { useEffect, useMemo, useState, type ReactElement } from 'react';
++import {
++  AlertCircle,
++  Check,
++  ChevronsDownUp,
++  ChevronsUpDown,
++  CheckCircle2,
++  CircleDashed,
++  CircleHelp,
++  Pencil,
++  Plus,
++  Trash2,
++  X,
++} from 'lucide-react';
 +import type { EvidenceItem, Status } from '../types';
 +
-+export type NewRequirement = {
-+  label: string;
-+  status: Status;
-+  kind: 'feature' | 'deliverable' | 'decision';
-+  note: string;
-+};
-+
 +type Filter = 'all' | Status;
++
++const GROUPS: Array<{ status: Status; title: string; hint: string }> = [
++  { status: 'Unclear', title: 'Unclear', hint: 'wanted, but not defined' },
++  { status: 'Missing', title: 'Missing', hint: 'not in the request, needs a decision' },
++  { status: 'Confirmed', title: 'Confirmed', hint: 'clearly stated by the client' },
++];
++
++function StatusIcon({ status, size = 18 }: { status: Status; size?: number }) {
++  if (status === 'Confirmed') return <CheckCircle2 size={size} className="ri-icon ri-confirmed" aria-label="Confirmed" />;
++  if (status === 'Missing') return <CircleDashed size={size} className="ri-icon ri-missing" aria-label="Missing" />;
++  return <CircleHelp size={size} className="ri-icon ri-unclear" aria-label="Unclear" />;
++}
++
++export interface NewRequirement {
++  label: string;
++  reason: string;
++  status: Status;
++  question: string;
++  note: string;
++}
 +
 +interface Props {
 +  items: EvidenceItem[];
 +  noteDrafts: Record<string, string>;
-+  focus: { id: string; tick: number } | null;
-+  onNoteDraftChange: (id: string, value: string) => void;
-+  onSaveEdit: (item: EvidenceItem, label: string, status: Status) => boolean;
-+  onDelete: (item: EvidenceItem) => void;
-+  onAdd: (draft: NewRequirement) => boolean;
++  focusRequest: { id: string; n: number } | null;
++  onNoteDraft: (id: string, value: string) => void;
++  onSetStatus: (item: EvidenceItem, status: Status) => void;
++  onEdit: (id: string, label: string, reason: string) => void;
++  onDelete: (id: string) => void;
++  onAdd: (value: NewRequirement) => string | null; // returns an error message, or null on success
 +  onAcceptReading: (item: EvidenceItem) => void;
-+  onUseConflictValue: (item: EvidenceItem) => void;
++  onUseConflict: (item: EvidenceItem) => void;
 +  onConfirmWithNote: (item: EvidenceItem) => void;
 +}
 +
-+const GROUPS: { status: Status; title: string }[] = [
-+  { status: 'Unclear', title: 'Unclear: wanted, but not defined' },
-+  { status: 'Missing', title: 'Missing: not mentioned by the client' },
-+  { status: 'Confirmed', title: 'Confirmed: clearly stated' },
-+];
++const EMPTY_FORM: NewRequirement = { label: '', reason: '', status: 'Unclear', question: '', note: '' };
 +
-+function statusIcon(status: Status, size = 18): ReactNode {
-+  if (status === 'Confirmed') return <CheckCircle2 size={size} />;
-+  if (status === 'Missing') return <CircleDashed size={size} />;
-+  return <CircleHelp size={size} />;
-+}
-+
-+function AddRequirementForm({ onAdd, onCancel }: { onAdd: Props['onAdd']; onCancel: () => void }) {
-+  const [label, setLabel] = useState('');
-+  const [status, setStatus] = useState<Status>('Unclear');
-+  const [kind, setKind] = useState<NewRequirement['kind']>('feature');
-+  const [note, setNote] = useState('');
-+
-+  function submit() {
-+    if (onAdd({ label, status, kind, note })) onCancel();
-+  }
-+
-+  return (
-+    <div className="req-add-form" role="group" aria-label="Add a requirement" onKeyDown={(event) => { if (event.key === 'Escape') onCancel(); }}>
-+      <label className="req-field req-field-wide">
-+        <span>Requirement</span>
-+        <input
-+          autoFocus
-+          value={label}
-+          maxLength={200}
-+          placeholder="e.g. Customers can pay by UPI"
-+          onChange={(event) => setLabel(event.target.value)}
-+          onKeyDown={(event) => { if (event.key === 'Enter') submit(); }}
-+        />
-+      </label>
-+      <label className="req-field">
-+        <span>Status</span>
-+        <select value={status} onChange={(event) => setStatus(event.target.value as Status)}>
-+          <option value="Unclear">Unclear</option>
-+          <option value="Missing">Missing</option>
-+          <option value="Confirmed">Confirmed</option>
-+        </select>
-+      </label>
-+      <label className="req-field">
-+        <span>Type</span>
-+        <select value={kind} onChange={(event) => setKind(event.target.value as NewRequirement['kind'])}>
-+          <option value="feature">Feature</option>
-+          <option value="deliverable">Deliverable</option>
-+          <option value="decision">Decision</option>
-+        </select>
-+      </label>
-+      {status === 'Confirmed' && (
-+        <label className="req-field req-field-wide">
-+          <span>How did the client confirm this?</span>
-+          <input value={note} maxLength={300} placeholder="e.g. Confirmed on the call, 12 Dec" onChange={(event) => setNote(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') submit(); }} />
-+        </label>
-+      )}
-+      <div className="req-form-actions">
-+        <button type="button" className="primary-button req-small-primary" onClick={submit}><Plus size={15} /> Add</button>
-+        <button type="button" className="mini-action" onClick={onCancel}>Cancel</button>
-+      </div>
-+    </div>
-+  );
-+}
-+
-+function RequirementRow({
-+  item, expanded, noteDraft, onToggle, onNoteDraftChange, onSaveEdit, onDelete, onAcceptReading, onUseConflictValue, onConfirmWithNote,
-+}: {
-+  item: EvidenceItem;
-+  expanded: boolean;
-+  noteDraft: string;
-+  onToggle: () => void;
-+  onNoteDraftChange: (value: string) => void;
-+  onSaveEdit: Props['onSaveEdit'];
-+  onDelete: Props['onDelete'];
-+  onAcceptReading: Props['onAcceptReading'];
-+  onUseConflictValue: Props['onUseConflictValue'];
-+  onConfirmWithNote: Props['onConfirmWithNote'];
-+}) {
-+  const [editing, setEditing] = useState(false);
-+  const [deleting, setDeleting] = useState(false);
-+  const [draftLabel, setDraftLabel] = useState(item.label);
-+  const [draftStatus, setDraftStatus] = useState<Status>(item.status);
-+
-+  const open = item.status !== 'Confirmed';
-+  const openQuestions = open ? item.questions.length : 0;
-+  const needsReview = open && item.flags.length > 0;
-+  const detailsId = `details-${item.id}`;
-+
-+  function startEdit() {
-+    setDraftLabel(item.label);
-+    setDraftStatus(item.status);
-+    setDeleting(false);
-+    setEditing(true);
-+  }
-+
-+  function save() {
-+    if (onSaveEdit(item, draftLabel, draftStatus)) setEditing(false);
-+  }
-+
-+  return (
-+    <article className={`req-row req-${item.status.toLowerCase()} ${needsReview ? 'item-needs-review' : ''}`} id={`item-${item.id}`}>
-+      <div className="req-main">
-+        <span className="req-status-icon" aria-hidden="true">{statusIcon(item.status)}</span>
-+
-+        {editing ? (
-+          <div className="req-edit" onKeyDown={(event) => { if (event.key === 'Escape') setEditing(false); }}>
-+            <label className="sr-only" htmlFor={`label-${item.id}`}>Requirement description</label>
-+            <input
-+              id={`label-${item.id}`}
-+              autoFocus
-+              className="req-edit-input"
-+              value={draftLabel}
-+              maxLength={200}
-+              onChange={(event) => setDraftLabel(event.target.value)}
-+              onKeyDown={(event) => { if (event.key === 'Enter') save(); }}
-+            />
-+            <label className="sr-only" htmlFor={`status-${item.id}`}>Status for {item.label}</label>
-+            <select id={`status-${item.id}`} className="status-select req-edit-select" value={draftStatus} onChange={(event) => setDraftStatus(event.target.value as Status)}>
-+              <option value="Confirmed" disabled={item.status !== 'Confirmed' && (item.flags.length > 0 || item.kind === 'vague' || item.kind === 'missing' || !item.quote)}>Confirmed</option>
-+              <option value="Unclear">Unclear</option>
-+              <option value="Missing" disabled={Boolean(item.quote)}>Missing</option>
-+            </select>
-+            <button type="button" className="req-icon-btn req-save" aria-label="Save changes" onClick={save}><Check size={17} /></button>
-+            <button type="button" className="req-icon-btn" aria-label="Cancel editing" onClick={() => setEditing(false)}><X size={17} /></button>
-+          </div>
-+        ) : (
-+          <>
-+            <div className="req-text">
-+              <div className="req-title-line">
-+                <h4>{item.label}</h4>
-+                {needsReview && <span className="review-badge"><AlertCircle size={12} /> Review</span>}
-+                {item.polarity === 'excluded' && <span className="neutral-badge">Excluded</span>}
-+                {item.edited && <span className="neutral-badge">Edited</span>}
-+              </div>
-+              <p className="req-reason">{item.reason}</p>
-+            </div>
-+            <div className="req-side">
-+              {openQuestions > 0 && <span className="req-pill">{openQuestions} open question{openQuestions === 1 ? '' : 's'}</span>}
-+              <div className="req-controls">
-+                <button type="button" className="req-icon-btn" aria-expanded={expanded} aria-controls={detailsId} aria-label={`${expanded ? 'Hide' : 'Show'} details for ${item.label}`} onClick={onToggle}>
-+                  <ChevronDown size={18} className={expanded ? 'req-chevron is-open' : 'req-chevron'} />
-+                </button>
-+                <button type="button" className="req-icon-btn" aria-label={`Edit ${item.label}`} onClick={startEdit}><Pencil size={17} /></button>
-+                <button type="button" className="req-icon-btn req-trash" aria-label={`Delete ${item.label}`} onClick={() => setDeleting(true)}><Trash2 size={17} /></button>
-+              </div>
-+            </div>
-+          </>
-+        )}
-+      </div>
-+
-+      {deleting && (
-+        <div className="req-delete-confirm" role="alertdialog" aria-label={`Delete ${item.label}?`}>
-+          <span>Delete this requirement? Its questions are removed too.</span>
-+          <button type="button" className="mini-action req-danger" onClick={() => onDelete(item)}><Trash2 size={13} /> Delete</button>
-+          <button type="button" className="mini-action" onClick={() => setDeleting(false)}>Cancel</button>
-+        </div>
-+      )}
-+
-+      {expanded && !editing && (
-+        <div className="req-details" id={detailsId}>
-+          <div className="item-evidence">
-+            {item.quote
-+              ? <><strong>{item.source === 'Request' ? 'Client' : item.source}:</strong> “{item.quote}”</>
-+              : item.source === 'Checklist' ? 'No quote. Added by the project-type checklist.' : `No quote. ${item.source}.`}
-+          </div>
-+          {item.team_note && <p className="team-note"><strong>Team note:</strong> {item.team_note}</p>}
-+          {item.flags.map((flag, index) => <div className="flag-message" key={`${item.id}-flag-${index}`}><AlertCircle size={14} /> <span>{flag.message}</span></div>)}
-+          {item.condition && <p className="condition-line">Condition captured: “{item.condition}”</p>}
-+          {openQuestions > 0 && (
-+            <ul className="req-questions" aria-label="Open questions">
-+              {item.questions.map((question) => (
-+                <li key={question.key}><strong>{question.text}</strong><span>Suggested default (not a fact): {question.suggested_default}</span></li>
-+              ))}
-+            </ul>
-+          )}
-+          {open && (
-+            <div className="item-actions">
-+              {item.suggested_reading && <button className="mini-action primary-mini" type="button" onClick={() => onAcceptReading(item)}>Accept reading: {item.suggested_reading}</button>}
-+              {item.group_id && <button className="mini-action" type="button" onClick={() => onUseConflictValue(item)}>Use this value</button>}
-+              <div className="note-confirm-row">
-+                <input
-+                  aria-label={`Client confirmation note for ${item.label}`}
-+                  placeholder="Note: client confirmed…"
-+                  value={noteDraft}
-+                  onChange={(event) => onNoteDraftChange(event.target.value)}
-+                />
-+                <button className="mini-action" type="button" onClick={() => onConfirmWithNote(item)}>Client confirmed</button>
-+              </div>
-+            </div>
-+          )}
-+        </div>
-+      )}
-+    </article>
-+  );
-+}
-+
-+export default function RequirementsReview({
-+  items, noteDrafts, focus, onNoteDraftChange, onSaveEdit, onDelete, onAdd, onAcceptReading, onUseConflictValue, onConfirmWithNote,
-+}: Props) {
++export default function ReviewList(props: Props) {
++  const { items, noteDrafts, focusRequest } = props;
 +  const [filter, setFilter] = useState<Filter>('all');
 +  const [expanded, setExpanded] = useState<Set<string>>(new Set());
++  const [editingId, setEditingId] = useState<string | null>(null);
++  const [editLabel, setEditLabel] = useState('');
++  const [editReason, setEditReason] = useState('');
++  const [deletingId, setDeletingId] = useState<string | null>(null);
 +  const [adding, setAdding] = useState(false);
++  const [form, setForm] = useState<NewRequirement>(EMPTY_FORM);
++  const [formError, setFormError] = useState('');
 +
-+  const counts: Record<Status, number> = {
-+    Unclear: items.filter((item) => item.status === 'Unclear').length,
-+    Missing: items.filter((item) => item.status === 'Missing').length,
-+    Confirmed: items.filter((item) => item.status === 'Confirmed').length,
-+  };
++  const counts = useMemo(() => ({
++    all: items.length,
++    Unclear: items.filter((i) => i.status === 'Unclear').length,
++    Missing: items.filter((i) => i.status === 'Missing').length,
++    Confirmed: items.filter((i) => i.status === 'Confirmed').length,
++  }), [items]);
 +
-+  // Jump from a highlighted quote: reveal the item, open its details, then scroll to it.
++  // Clicking a highlight in the original request opens and scrolls to its row.
 +  useEffect(() => {
-+    if (!focus) return;
++    if (!focusRequest) return;
 +    setFilter('all');
-+    setExpanded((current) => new Set(current).add(focus.id));
-+    const timer = window.setTimeout(() => document.getElementById(`item-${focus.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
++    setExpanded((current) => new Set(current).add(focusRequest.id));
++    const timer = window.setTimeout(() => document.getElementById(`item-${focusRequest.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
 +    return () => window.clearTimeout(timer);
-+  }, [focus]);
++  }, [focusRequest]);
 +
 +  function toggle(id: string) {
 +    setExpanded((current) => {
@@ -509,177 +322,340 @@ index 0000000..9dc7c3f
 +    });
 +  }
 +
-+  const chips: { id: Filter; label: string; count: number; icon?: ReactNode }[] = [
-+    { id: 'all', label: 'All', count: items.length },
-+    { id: 'Unclear', label: 'Unclear', count: counts.Unclear, icon: <CircleHelp size={16} className="chip-unclear" /> },
-+    { id: 'Missing', label: 'Missing', count: counts.Missing, icon: <CircleDashed size={16} className="chip-missing" /> },
-+    { id: 'Confirmed', label: 'Confirmed', count: counts.Confirmed, icon: <CheckCircle2 size={16} className="chip-confirmed" /> },
++  function startEdit(item: EvidenceItem) {
++    setEditingId(item.id);
++    setEditLabel(item.label);
++    setEditReason(item.reason);
++    setDeletingId(null);
++    setExpanded((current) => new Set(current).add(item.id));
++  }
++
++  function saveEdit(id: string) {
++    if (!editLabel.trim()) return;
++    props.onEdit(id, editLabel.trim(), editReason.trim());
++    setEditingId(null);
++  }
++
++  function submitAdd() {
++    const error = props.onAdd(form);
++    if (error) {
++      setFormError(error);
++      return;
++    }
++    setForm(EMPTY_FORM);
++    setFormError('');
++    setAdding(false);
++    setFilter('all');
++  }
++
++  const chips: Array<{ id: Filter; label: string; icon?: ReactElement }> = [
++    { id: 'all', label: 'All' },
++    { id: 'Unclear', label: 'Unclear', icon: <CircleHelp size={16} className="ri-unclear" /> },
++    { id: 'Missing', label: 'Missing', icon: <CircleDashed size={16} className="ri-missing" /> },
++    { id: 'Confirmed', label: 'Confirmed', icon: <CheckCircle2 size={16} className="ri-confirmed" /> },
 +  ];
 +  const visibleGroups = GROUPS.filter((group) => (filter === 'all' || filter === group.status) && counts[group.status] > 0);
 +
 +  return (
-+    <>
-+      <div className="req-toolbar" role="group" aria-label="Filter requirements by status">
-+        {chips.map((chip) => (
-+          <button key={chip.id} type="button" className="req-chip" aria-pressed={filter === chip.id} onClick={() => setFilter(chip.id)}>
-+            {chip.icon}{chip.label} <span className="n">{chip.count}</span>
-+          </button>
-+        ))}
-+        <button type="button" className="req-add" aria-expanded={adding} onClick={() => setAdding((value) => !value)}><Plus size={16} /> Add requirement</button>
++    <div className="review-list">
++      <div className="rl-toolbar">
++        <div className="rl-chips" role="tablist" aria-label="Filter items by status">
++          {chips.map((chip) => (
++            <button
++              key={chip.id}
++              type="button"
++              role="tab"
++              aria-selected={filter === chip.id}
++              className="rl-chip"
++              onClick={() => setFilter(chip.id)}
++            >
++              {chip.icon}
++              <span>{chip.label}</span>
++              <b>{counts[chip.id]}</b>
++            </button>
++          ))}
++        </div>
++        <button type="button" className="rl-add-button" aria-expanded={adding} onClick={() => { setAdding((v) => !v); setFormError(''); }}>
++          <Plus size={16} /> Add requirement
++        </button>
 +      </div>
 +
-+      {adding && <AddRequirementForm onAdd={onAdd} onCancel={() => setAdding(false)} />}
-+
-+      {visibleGroups.length ? visibleGroups.map((group) => (
-+        <section className="req-group" key={group.status} aria-label={group.title}>
-+          <h4 className={`req-group-title req-group-${group.status.toLowerCase()}`}>
-+            {statusIcon(group.status, 16)} {group.title} <span className="count">({counts[group.status]})</span>
-+          </h4>
-+          <div className="req-list">
-+            {items.filter((item) => item.status === group.status).map((item) => (
-+              <RequirementRow
-+                key={item.id}
-+                item={item}
-+                expanded={expanded.has(item.id)}
-+                noteDraft={noteDrafts[item.id] || ''}
-+                onToggle={() => toggle(item.id)}
-+                onNoteDraftChange={(value) => onNoteDraftChange(item.id, value)}
-+                onSaveEdit={onSaveEdit}
-+                onDelete={onDelete}
-+                onAcceptReading={onAcceptReading}
-+                onUseConflictValue={onUseConflictValue}
-+                onConfirmWithNote={onConfirmWithNote}
-+              />
-+            ))}
++      {adding && (
++        <form className="rl-add-form" onSubmit={(event) => { event.preventDefault(); submitAdd(); }}>
++          <div className="rl-add-head"><strong>New requirement</strong><button type="button" className="rl-icon-button" aria-label="Close" onClick={() => setAdding(false)}><X size={16} /></button></div>
++          <label>Requirement
++            <input autoFocus value={form.label} maxLength={120} placeholder="e.g. Admin dashboard for orders" onChange={(e) => setForm({ ...form, label: e.target.value })} />
++          </label>
++          <label>Description <span className="rl-optional">(optional)</span>
++            <input value={form.reason} maxLength={240} placeholder="What is known or not defined yet?" onChange={(e) => setForm({ ...form, reason: e.target.value })} />
++          </label>
++          <div className="rl-add-row">
++            <label>Status
++              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Status })}>
++                <option value="Unclear">Unclear: wanted, but not defined</option>
++                <option value="Missing">Missing: needs a decision</option>
++                <option value="Confirmed">Confirmed: client already agreed</option>
++              </select>
++            </label>
++            {form.status === 'Confirmed' ? (
++              <label>How did the client confirm it?
++                <input value={form.note} placeholder="e.g. Confirmed on call, 12 Dec" onChange={(e) => setForm({ ...form, note: e.target.value })} />
++              </label>
++            ) : (
++              <label>Question for the client <span className="rl-optional">(optional)</span>
++                <input value={form.question} placeholder="e.g. Who will manage orders?" onChange={(e) => setForm({ ...form, question: e.target.value })} />
++              </label>
++            )}
 +          </div>
-+        </section>
-+      )) : <p className="empty-note">{items.length ? 'No requirements with this status.' : 'Nothing detected. Try a little more detail, or add a requirement.'}</p>}
-+    </>
++          {formError && <p className="rl-form-error" role="alert"><AlertCircle size={14} /> {formError}</p>}
++          <div className="rl-add-actions">
++            <button type="button" className="mini-action" onClick={() => { setAdding(false); setForm(EMPTY_FORM); setFormError(''); }}>Cancel</button>
++            <button type="submit" className="mini-action primary-mini">Add requirement</button>
++          </div>
++        </form>
++      )}
++
++      {visibleGroups.length === 0 && <p className="empty-note">{items.length ? 'No items in this filter.' : 'Nothing detected. Add a requirement or try a little more detail.'}</p>}
++
++      {visibleGroups.map((group) => {
++        const groupItems = items.filter((item) => item.status === group.status);
++        return (
++          <section className="rl-group" key={group.status} aria-label={`${group.title} items`}>
++            <h4 className="rl-group-title">
++              <StatusIcon status={group.status} size={16} />
++              <span>{group.title}: {group.hint}</span>
++              <small>({groupItems.length})</small>
++            </h4>
++            <div className="rl-card">
++              {groupItems.map((item) => {
++                const isOpen = expanded.has(item.id);
++                const isEditing = editingId === item.id;
++                const needsReview = item.flags.length > 0 && item.status !== 'Confirmed';
++                const openQuestions = item.status !== 'Confirmed' ? item.questions.length : 0;
++                return (
++                  <article className={`rl-row ${needsReview ? 'rl-needs-review' : ''}`} id={`item-${item.id}`} key={item.id}>
++                    <div className="rl-row-main">
++                      <StatusIcon status={item.status} />
++                      <div className="rl-row-text">
++                        {isEditing ? (
++                          <div className="rl-edit">
++                            <label className="sr-only" htmlFor={`edit-label-${item.id}`}>Requirement title</label>
++                            <input id={`edit-label-${item.id}`} autoFocus value={editLabel} onChange={(e) => setEditLabel(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(item.id); if (e.key === 'Escape') setEditingId(null); }} />
++                            <label className="sr-only" htmlFor={`edit-reason-${item.id}`}>Description</label>
++                            <input id={`edit-reason-${item.id}`} value={editReason} placeholder="Description" onChange={(e) => setEditReason(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(item.id); if (e.key === 'Escape') setEditingId(null); }} />
++                            <div className="rl-edit-actions">
++                              <button type="button" className="mini-action primary-mini" onClick={() => saveEdit(item.id)}><Check size={13} /> Save</button>
++                              <button type="button" className="mini-action" onClick={() => setEditingId(null)}>Cancel</button>
++                            </div>
++                          </div>
++                        ) : (
++                          <>
++                            <button type="button" className="rl-title-button" aria-expanded={isOpen} onClick={() => toggle(item.id)}>
++                              <span className="rl-title">{item.label}</span>
++                              {needsReview && <span className="review-badge"><AlertCircle size={12} /> Review</span>}
++                              {item.polarity === 'excluded' && <span className="neutral-badge">Excluded</span>}
++                              {item.edited && <span className="neutral-badge">Edited</span>}
++                            </button>
++                            <p className="rl-desc">{item.reason}</p>
++                          </>
++                        )}
++                      </div>
++                      {openQuestions > 0 && !isEditing && <span className="rl-open-pill">{openQuestions} open question{openQuestions === 1 ? '' : 's'}</span>}
++                      <div className="rl-row-actions">
++                        <button type="button" className={`rl-details-toggle ${isOpen ? 'is-open' : ''}`} aria-label={isOpen ? `Hide details for ${item.label}` : `Show details for ${item.label}`} aria-expanded={isOpen} onClick={() => toggle(item.id)}>
++                          <span>Details</span>{isOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
++                        </button>
++                        <button type="button" className="rl-icon-button" aria-label={`Edit ${item.label}`} onClick={() => startEdit(item)}><Pencil size={17} /></button>
++                        <button type="button" className="rl-icon-button rl-danger" aria-label={`Delete ${item.label}`} onClick={() => { setDeletingId(item.id); setEditingId(null); }}><Trash2 size={17} /></button>
++                      </div>
++                    </div>
++
++                    {deletingId === item.id && (
++                      <div className="rl-confirm-delete" role="alertdialog" aria-label="Confirm delete">
++                        <span>Delete “{item.label}”? It will also leave the brief and question list.</span>
++                        <button type="button" className="mini-action rl-danger-solid" onClick={() => { props.onDelete(item.id); setDeletingId(null); }}>Delete</button>
++                        <button type="button" className="mini-action" onClick={() => setDeletingId(null)}>Keep</button>
++                      </div>
++                    )}
++
++                    {isOpen && (
++                      <div className="rl-details">
++                        <div className="item-evidence">
++                          {item.quote ? <><strong>{item.source === 'Request' ? 'Client' : item.source}:</strong> “{item.quote}”</> : item.source === 'Checklist' ? 'No quote. Added by the project-type checklist.' : item.source}
++                        </div>
++                        {item.team_note && <p className="team-note"><strong>Team note:</strong> {item.team_note}</p>}
++                        {item.flags.map((flag, index) => <div className="flag-message" key={`${item.id}-flag-${index}`}><AlertCircle size={14} /> <span>{flag.message}</span></div>)}
++                        {item.condition && <p className="condition-line">Condition captured: “{item.condition}”</p>}
++                        {item.questions.length > 0 && item.status !== 'Confirmed' && (
++                          <ul className="rl-questions">
++                            {item.questions.map((question) => <li key={question.key}><strong>{question.text}</strong><span>Suggested default (a suggestion, not a fact): {question.suggested_default}</span></li>)}
++                          </ul>
++                        )}
++                        <div className="rl-status-row">
++                          <span id={`status-label-${item.id}`}>Status</span>
++                          <div className="rl-segmented" role="radiogroup" aria-labelledby={`status-label-${item.id}`}>
++                            {(['Confirmed', 'Unclear', 'Missing'] as Status[]).map((option) => {
++                              const disabled = option === 'Confirmed'
++                                ? item.flags.length > 0 || item.kind === 'vague' || item.kind === 'missing' || !item.quote
++                                : option === 'Missing' && Boolean(item.quote);
++                              return (
++                                <button
++                                  key={option}
++                                  type="button"
++                                  role="radio"
++                                  aria-checked={item.status === option}
++                                  disabled={disabled}
++                                  className={`rl-seg rl-seg-${option.toLowerCase()}`}
++                                  title={disabled && option === 'Confirmed' ? 'Needs a verified quote and no review flag. Use “Client confirmed” below.' : undefined}
++                                  onClick={() => item.status !== option && props.onSetStatus(item, option)}
++                                >{option}</button>
++                              );
++                            })}
++                          </div>
++                        </div>
++                        {item.status !== 'Confirmed' && (
++                          <div className="item-actions">
++                            {item.suggested_reading && <button className="mini-action primary-mini" type="button" onClick={() => props.onAcceptReading(item)}>Accept reading: {item.suggested_reading}</button>}
++                            {item.group_id && <button className="mini-action" type="button" onClick={() => props.onUseConflict(item)}>Use this value</button>}
++                            <div className="note-confirm-row">
++                              <input
++                                aria-label={`Client confirmation note for ${item.label}`}
++                                placeholder="Note: client confirmed…"
++                                value={noteDrafts[item.id] || ''}
++                                onChange={(event) => props.onNoteDraft(item.id, event.target.value)}
++                              />
++                              <button className="mini-action" type="button" onClick={() => props.onConfirmWithNote(item)}>Client confirmed</button>
++                            </div>
++                          </div>
++                        )}
++                      </div>
++                    )}
++                  </article>
++                );
++              })}
++            </div>
++          </section>
++        );
++      })}
++    </div>
 +  );
 +}
 diff --git a/frontend/src/index.css b/frontend/src/index.css
-index 3938504..3cdf04f 100644
+index 3938504..b91afe0 100644
 --- a/frontend/src/index.css
 +++ b/frontend/src/index.css
-@@ -29,6 +29,10 @@
-   --sticker-teal: #2a9d99;
-   --sticker-green: #1aae39;
-   --sticker-sky: #62aef0;
-+  --unclear: #f2cf5b;
-+  --unclear-bg: rgba(242,207,91,.16);
-+  --missing: #f08f72;
-+  --missing-bg: rgba(240,143,114,.16);
-   --soft-shadow: 0 0.175px 1px rgba(0,0,0,.08), 0 .8px 2.9px rgba(0,0,0,.12), 0 2px 7.8px rgba(0,0,0,.16), 0 4px 18px rgba(0,0,0,.22);
- }
- 
-@@ -111,8 +115,14 @@ a { color: inherit; }
+@@ -111,8 +111,15 @@ a { color: inherit; }
  .risk-medium { background: rgba(221,91,0,.18); color: #f0a16f; }
  .risk-high { background: rgba(214,182,246,.16); color: #d6b6f6; }
  .project-type-tag { font-size: 12px; text-transform: capitalize; }
 -.progress-track { height: 9px; margin: 18px 0 14px; overflow: hidden; border-radius: 9999px; background: #303238; }
 -.progress-track span { display: block; height: 100%; border-radius: inherit; background: #1aae39; transition: width .2s ease; }
 +.progress-track { display: flex; gap: 2px; height: 9px; margin: 18px 0 8px; overflow: hidden; border-radius: 9999px; background: #303238; }
-+.progress-track span { display: block; height: 100%; transition: width .2s ease; }
-+.seg-confirmed { background: #1aae39; }
-+.seg-unclear { background: var(--unclear); }
-+.seg-missing { background: var(--missing); }
-+.progress-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 14px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-+.progress-legend span { display: inline-flex; align-items: center; gap: 6px; }
-+.progress-legend i { width: 8px; height: 8px; border-radius: 50%; }
++.progress-track span { display: block; min-width: 4px; height: 100%; flex-basis: 0; transition: flex-grow .25s ease; }
++.progress-confirmed { background: var(--sticker-green); }
++.progress-unclear { background: var(--sticker-orange); }
++.progress-missing { background: var(--sticker-purple); }
++.progress-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 14px; padding: 0; list-style: none; color: var(--muted); font-size: 12px; }
++.progress-legend li { display: inline-flex; align-items: center; gap: 6px; }
++.progress-legend i { width: 9px; height: 9px; border-radius: 50%; }
++.progress-legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
  .score-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
  .score-grid > div { min-height: 68px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 8px; }
  .score-grid strong { display: block; color: var(--ink); font-size: 23px; font-weight: 700; letter-spacing: -.55px; line-height: 1.15; font-variant-numeric: tabular-nums; }
-@@ -127,13 +137,13 @@ a { color: inherit; }
- .original-copy { overflow: auto; min-height: 250px; padding: 13px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface-subtle); color: var(--charcoal); font-size: 14px; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; }
- .original-copy mark { padding: 1px 3px; border-radius: 4px; color: inherit; cursor: pointer; }
- .highlight-confirmed { background: rgba(26,174,57,.12); text-decoration: underline solid #1aae39 2px; text-underline-offset: 3px; }
--.highlight-unclear { background: rgba(221,91,0,.12); text-decoration: underline dashed #c85a13 2px; text-underline-offset: 3px; }
-+.highlight-unclear { background: rgba(242,207,91,.12); text-decoration: underline dashed var(--unclear) 2px; text-underline-offset: 3px; }
- .highlight-confirmed:focus-visible, .highlight-unclear:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
- .highlight-legend { display: flex; gap: 16px; margin-top: 12px; color: var(--muted); font-size: 12px; }
- .highlight-legend span { display: inline-flex; align-items: center; gap: 6px; }
- .highlight-legend i { width: 9px; height: 9px; border-radius: 50%; }
- .legend-confirmed { background: #1aae39; }
--.legend-unclear { background: #dd5b00; }
-+.legend-unclear { background: var(--unclear); }
- .pane-footnote { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
- .item-list { min-width: 0; }
- .item-card { margin: 0 0 12px; padding: 12px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface-subtle); scroll-margin: 20px; }
-@@ -141,8 +151,8 @@ a { color: inherit; }
- .item-needs-review { outline: 1px solid rgba(0,117,222,.45); outline-offset: 1px; }
- .item-topline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
- .status-confirmed { background: rgba(26,174,57,.16); color: #72d88a; }
--.status-unclear { background: rgba(221,91,0,.18); color: #f0a16f; }
--.status-missing { background: rgba(214,182,246,.16); color: #d6b6f6; }
-+.status-unclear { background: var(--unclear-bg); color: var(--unclear); }
-+.status-missing { background: var(--missing-bg); color: var(--missing); }
- .status-badge b { font-size: 12px; }
- .review-badge { background: var(--primary); color: #fff; }
- .neutral-badge { min-height: 22px; border: 1px solid var(--hairline); background: var(--surface-raised); color: var(--muted); }
-@@ -329,3 +339,66 @@ th { background: var(--surface-subtle); color: var(--muted); font-size: 11px; fo
+@@ -329,3 +336,96 @@ th { background: var(--surface-subtle); color: var(--muted); font-size: 11px; fo
  }
  .share-row select, .share-list textarea { background:#202226; color:#d8d6d1; border:1px solid #3a3d43; border-radius:8px; padding:8px; font:inherit; } .share-list textarea { width:100%; }
  .provenance { margin-top:16px; color:#d8d6d1; } .provenance details { border-top:1px solid #3a3d43; padding:8px 0; } .provenance summary { cursor:pointer; display:flex; gap:12px; justify-content:space-between; } .provenance small, .provenance p { color:#b4b2ad; } .provenance blockquote { margin:8px 0; padding-left:10px; border-left:2px solid #5b8fd6; }
 +
-+/* Requirements review */
-+.req-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; }
-+.req-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 16px; border: 1px solid var(--hairline); border-radius: 9999px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; }
-+.req-chip:hover { background: var(--surface-raised); }
-+.req-chip .n { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
-+.req-chip[aria-pressed="true"] { border-color: #ecebe6; background: #ecebe6; color: #17181b; }
-+.req-chip[aria-pressed="true"] .n { color: #55524d; }
-+.chip-unclear, .req-group-unclear > svg, .req-unclear .req-status-icon { color: var(--unclear); }
-+.chip-missing, .req-group-missing > svg, .req-missing .req-status-icon { color: var(--missing); }
-+.chip-confirmed, .req-group-confirmed > svg, .req-confirmed .req-status-icon { color: #4cd07a; }
-+.req-add { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin-left: auto; padding: 6px 16px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface-subtle); color: var(--ink); font-size: 14px; font-weight: 600; }
-+.req-add:hover { background: var(--surface-raised); border-color: #484b52; }
-+.req-group { margin-top: 22px; }
-+.req-toolbar + .req-group, .req-add-form + .req-group { margin-top: 0; }
-+.req-group-title { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: var(--ink); font-size: 16px; font-weight: 700; letter-spacing: -.1px; }
-+.req-group-title .count { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
-+.req-list { overflow: hidden; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface-subtle); }
-+.req-row + .req-row { border-top: 1px solid var(--hairline); }
-+.req-main { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; }
-+.req-status-icon { display: grid; place-items: center; flex: 0 0 auto; height: 28px; }
-+.req-text { flex: 1; min-width: 0; }
-+.req-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 28px; }
-+.req-title-line h4 { margin: 0; color: var(--ink); font-size: 17px; font-weight: 700; letter-spacing: -.1px; line-height: 1.35; overflow-wrap: anywhere; }
-+.req-reason { margin: 1px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
-+.req-side { display: flex; align-items: center; flex: 0 0 auto; gap: 14px; min-height: 28px; }
-+.req-pill { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 14px; border-radius: 9999px; background: var(--unclear-bg); color: var(--unclear); font-size: 14px; font-weight: 700; white-space: nowrap; }
-+.req-missing .req-pill { background: var(--missing-bg); color: var(--missing); }
-+.req-controls { display: flex; align-items: center; gap: 4px; }
-+.req-icon-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
-+.req-icon-btn:hover { background: var(--surface-raised); color: var(--ink); }
-+.req-trash:hover { color: #ff8a80; }
-+.req-save { color: #4cd07a; }
-+.req-chevron { transition: transform .15s ease; }
-+.req-chevron.is-open { transform: rotate(180deg); }
-+.req-edit { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-+.req-edit-input { flex: 1 1 240px; min-width: 0; min-height: 36px; padding: 5px 9px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 600; }
-+.req-edit-input:focus, .req-field input:focus, .req-field select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
-+.req-edit-select { max-width: none; min-height: 36px; font-size: 13px; }
-+.req-delete-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--hairline); background: rgba(255,138,128,.07); color: var(--charcoal); font-size: 13px; }
-+.req-delete-confirm span { flex: 1 1 220px; }
-+.req-danger { border-color: rgba(255,138,128,.5); color: #ff8a80; }
-+.req-details { padding: 2px 16px 16px 56px; }
-+.req-details .item-evidence { margin-top: 0; font-size: 13px; }
-+.req-questions { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
-+.req-questions li { display: grid; gap: 2px; padding: 8px 10px; border-left: 3px solid var(--unclear); border-radius: 0 6px 6px 0; background: var(--surface); font-size: 13px; }
-+.req-missing .req-questions li { border-left-color: var(--missing); }
-+.req-questions strong { color: var(--ink); font-weight: 600; }
-+.req-questions span { color: var(--muted); font-size: 12px; }
-+.req-add-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 22px; padding: 16px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface-subtle); }
-+.req-field { display: grid; gap: 5px; min-width: 130px; color: var(--muted); font-size: 12px; font-weight: 600; }
-+.req-field-wide { flex: 1 1 280px; }
-+.req-field input, .req-field select { min-height: 38px; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 400; }
-+.req-form-actions { display: flex; gap: 8px; }
-+.req-small-primary { min-height: 38px; padding: 6px 16px; font-size: 14px; }
-+.req-form-actions .mini-action { min-height: 38px; }
-+@media (max-width: 640px) {
-+  .req-main { flex-wrap: wrap; }
-+  .req-text, .req-edit { flex-basis: calc(100% - 40px); }
-+  .req-side { flex-basis: 100%; justify-content: space-between; padding-left: 40px; }
-+  .req-details { padding-left: 16px; }
-+  .req-add { margin-left: 0; width: 100%; justify-content: center; }
++/* ---- Review list: filter chips, grouped rows, add requirement ---- */
++.review-list { display: grid; gap: 18px; min-width: 0; }
++.rl-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
++.rl-chips { display: flex; flex-wrap: wrap; gap: 8px; }
++.rl-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 16px; border: 1px solid var(--hairline); border-radius: 9999px; background: var(--surface-subtle); color: var(--ink); font-size: 14px; font-weight: 500; }
++.rl-chip b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
++.rl-chip:hover { background: var(--surface-raised); }
++.rl-chip[aria-selected="true"] { border-color: transparent; background: #ecebe6; color: #17181b; }
++.rl-chip[aria-selected="true"] b { color: #55524d; }
++.rl-add-button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface-subtle); color: var(--ink); font-size: 14px; font-weight: 600; }
++.rl-add-button:hover { background: var(--surface-raised); border-color: #484b52; }
++.ri-icon, .rl-chip svg { flex: 0 0 auto; }
++.ri-unclear { color: #f0c24b; }
++.ri-missing { color: #f0a16f; }
++.ri-confirmed { color: #4fd18b; }
++
++.rl-add-form { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface-subtle); }
++.rl-add-head { display: flex; align-items: center; justify-content: space-between; color: var(--ink); }
++.rl-add-form label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 500; }
++.rl-add-form input, .rl-add-form select, .rl-edit input { min-height: 36px; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface); color: var(--ink); font-size: 14px; }
++.rl-add-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
++.rl-optional { color: var(--faint); font-weight: 400; }
++.rl-add-actions { display: flex; justify-content: flex-end; gap: 8px; }
++.rl-form-error { display: flex; align-items: center; gap: 6px; margin: 0; color: #f0a16f; font-size: 12px; }
++
++.rl-group { display: grid; gap: 10px; }
++.rl-group-title { display: flex; align-items: center; gap: 9px; margin: 0; color: var(--ink); font-size: 16px; font-weight: 700; }
++.rl-group-title small { color: var(--muted); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
++.rl-card { overflow: hidden; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface); }
++.rl-row { padding: 14px 16px; border-top: 1px solid var(--hairline); scroll-margin: 24px; }
++.rl-row:first-child { border-top: 0; }
++.rl-needs-review { box-shadow: inset 3px 0 0 var(--primary); }
++.rl-row-main { display: flex; align-items: flex-start; gap: 14px; }
++.rl-row-main > .ri-icon { margin-top: 3px; }
++.rl-row-text { flex: 1; min-width: 0; }
++.rl-title-button { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
++.rl-title { font-size: 17px; font-weight: 700; letter-spacing: -.1px; line-height: 1.35; }
++.rl-desc { margin: 2px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
++.rl-open-pill { align-self: flex-start; margin-top: 1px; padding: 4px 12px; border-radius: 9999px; background: rgba(240,194,75,.16); color: #f0c24b; font-size: 13px; font-weight: 700; white-space: nowrap; }
++.rl-row-actions { display: flex; align-items: center; gap: 2px; align-self: flex-start; }
++.rl-icon-button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
++.rl-icon-button:hover { background: var(--surface-raised); color: var(--ink); }
++.rl-danger:hover { color: #ff8a80; }
++.rl-details { display: grid; gap: 4px; margin: 10px 0 0 32px; padding: 12px 14px; border-radius: 8px; background: var(--surface-subtle); }
++.rl-details .item-evidence { margin-top: 0; }
++.rl-questions { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
++.rl-questions li { display: grid; gap: 2px; color: var(--ink); font-size: 13px; }
++.rl-questions span { color: var(--muted); font-size: 12px; }
++.rl-status-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 12px; }
++.rl-edit { display: grid; gap: 8px; }
++.rl-edit-actions { display: flex; gap: 8px; }
++.rl-confirm-delete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0 32px; padding: 10px 12px; border: 1px solid rgba(255,138,128,.35); border-radius: 8px; background: rgba(255,138,128,.08); color: var(--charcoal); font-size: 13px; }
++.rl-confirm-delete span { flex: 1 1 220px; }
++.rl-danger-solid { border-color: #c4443a; background: #c4443a; color: #fff; }
++.rl-danger-solid:hover { background: #d4554a; border-color: #d4554a; }
++
++@media (max-width: 760px) {
++  .rl-row-main { flex-wrap: wrap; }
++  .rl-row-text { flex-basis: calc(100% - 100px); }
++  .rl-open-pill { margin-left: 32px; }
++  .rl-row-actions { margin-left: auto; }
++  .rl-details, .rl-confirm-delete { margin-left: 0; }
++  .rl-add-row { grid-template-columns: minmax(0, 1fr); }
++  .rl-add-button { width: 100%; justify-content: center; }
++}
++
++/* ---- Dropdown redesign: Details toggle, segmented status, styled selects ---- */
++.rl-details-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; margin-right: 6px; padding: 3px 10px; border: 1px solid var(--hairline); border-radius: 9999px; background: var(--surface-subtle); color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .125px; transition: background .15s ease, color .15s ease, border-color .15s ease; }
++.rl-details-toggle:hover { background: var(--surface-raised); color: var(--ink); }
++.rl-details-toggle.is-open { border-color: var(--primary); background: var(--primary-subtle); color: #9ccaf5; }
++.rl-details { border-left: 3px solid var(--hairline); border-radius: 4px 8px 8px 4px; }
++.rl-segmented { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--hairline); border-radius: 9999px; background: var(--surface); }
++.rl-seg { min-height: 26px; padding: 2px 12px; border: 0; border-radius: 9999px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
++.rl-seg:hover:not(:disabled):not([aria-checked="true"]) { background: var(--surface-raised); color: var(--ink); }
++.rl-seg:disabled { opacity: .4; }
++.rl-seg[aria-checked="true"].rl-seg-confirmed { background: rgba(26,174,57,.2); color: #72d88a; }
++.rl-seg[aria-checked="true"].rl-seg-unclear { background: rgba(221,91,0,.22); color: #f0a16f; }
++.rl-seg[aria-checked="true"].rl-seg-missing { background: rgba(214,182,246,.2); color: #d6b6f6; }
++
++.rl-add-form select, .project-type-label select, .status-select {
++  appearance: none; -webkit-appearance: none; padding-right: 32px;
++  background-color: var(--surface); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;
++  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23aaa7a1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
++  cursor: pointer;
++}
++.rl-add-form select:hover, .project-type-label select:hover { border-color: #484b52; }
++.rl-add-form select option, .project-type-label select option { background: var(--surface); color: var(--ink); }
++
++@media (max-width: 760px) {
++  .rl-details-toggle span { display: none; }
++  .rl-details-toggle { padding: 3px 8px; }
 +}

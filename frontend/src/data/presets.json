@@ -1,0 +1,6 @@
+[
+  {"request": "Build a modern website quickly.", "features": ["pages", "contact"]},
+  {"request": "Build an online store. I do not want a payment gateway. We can launch on 15 December, or maybe end of January if the content is late.", "features": ["catalog", "cart", "order", "manage", "cod", "admin"]},
+  {"request": "Need a mobile app for my gym: simple and clean, with login, bookings, payments, chat and a dashboard, ASAP. Budget \u20b950,000. Maybe a newsletter if there is time. Make it 3 screens only. 5 screens would be better.", "features": ["auth", "bookings", "gateway", "chat", "admin"]},
+  {"request": "Mujhe ek online store banana hai, jaldi chahiye. Payment gateway nahi chahiye. Budget kam hai, sasta karo.", "features": ["catalog", "cart", "order", "manage", "cod", "whatsapp"]}
+]

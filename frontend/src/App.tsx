@@ -2,7 +2,13 @@ import { useMemo, useRef, useState } from 'react';
 import Provenance from './components/Provenance';
 import ShareAddons from './components/ShareAddons';
 import RequirementsReview, { type NewRequirement } from './components/RequirementsReview';
-import { Copy, LoaderCircle, Mail, MessageCircle, Plus, Trash2 } from 'lucide-react';
+import { Code, Copy, LoaderCircle, Mail, MessageCircle, PencilLine, Plus, Trash2 } from 'lucide-react';
+import BriefEditor, { type OutputView } from './components/BriefEditor';
+import ConfirmDialog from './components/ConfirmDialog';
+import Select from './components/Select';
+import ProposalPanel from './components/ProposalPanel';
+import { resolveDemo } from './lib/demo';
+import { useBrief } from './lib/useBrief';
 import MessageDialog, { type Channel } from './components/MessageDialog';
 import { analyzeRequest, applyReply } from './lib/api';
 import FeatureCard from './components/FeatureCard';
@@ -97,7 +103,7 @@ function questionsMarkdown(questions: ClientQuestion[]) {
   return [
     '# Questions for the client',
     ...questions.map((question, index) => [
-      `${index + 1}. ${isCustom(question) ? '' : `[${priorities[question.priority]}] `}${question.text}`,
+      `${index + 1}. [${priorities[question.priority]}] ${question.text}`,
       question.why && `   - Why it matters: ${question.why}`,
       question.suggested_default && `   - Suggested default (a suggestion, not a fact): ${question.suggested_default}`,
     ].filter(Boolean).join('\n')),
@@ -179,10 +185,14 @@ function App() {
   const [deletedKeys, setDeletedKeys] = useState<string[]>([]);
   const [questionNotes, setQuestionNotes] = useState<Record<string, string>>({});
   const [channel, setChannel] = useState<Channel | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ClientQuestion | null>(null);
+  const [outputView, setOutputView] = useState<OutputView>('form');
+  const [showProposal, setShowProposal] = useState(false);
   const replySectionRef = useRef<HTMLDivElement | null>(null);
+  const brief = useBrief(result, [...(result?.questions ?? []).filter((q) => !deletedKeys.includes(q.key)), ...customQuestions].filter((q) => q.text.trim()), briefDraft, setBriefDraft);
 
   const questions = [
-    ...(result?.questions ?? []).filter((question) => !deletedKeys.includes(question.key)),
+    ...(result?.questions ?? []).filter((question) => !deletedKeys.includes(question.key)).sort((a, b) => b.priority - a.priority),
     ...customQuestions,
   ];
   const writtenQuestions = questions.filter((question) => question.text.trim());
@@ -422,6 +432,20 @@ function App() {
       questions: item.questions.map((question) => question.key === key ? { ...question, text } : question),
     }));
     const updatedQuestions = result.questions.map((question) => question.key === key ? { ...question, text } : question);
+    setResult({ ...result, items, questions: updatedQuestions });
+  }
+
+  function setQuestionPriority(key: string, priority: number) {
+    if (!result) return;
+    if (key.startsWith('custom-')) {
+      setCustomQuestions((current) => current.map((question) => question.key === key ? { ...question, priority } : question));
+      return;
+    }
+    const items = result.items.map((item) => ({
+      ...item,
+      questions: item.questions.map((question) => question.key === key ? { ...question, priority } : question),
+    }));
+    const updatedQuestions = result.questions.map((question) => question.key === key ? { ...question, priority } : question);
     setResult({ ...result, items, questions: updatedQuestions });
   }
 
@@ -806,12 +830,22 @@ function App() {
                     {questions.map((question, index) => (
                       <article className="question-card" key={question.key}>
                         <div className="question-meta">
-                          {isCustom(question)
-                            ? <span className="neutral-badge">Added by you</span>
-                            : <span className={`priority-pill priority-${question.priority}`}>{['', 'Low', 'Medium', 'High'][question.priority]} priority</span>}
+                          {isCustom(question) && <span className="neutral-badge">Added by you</span>}
+                          <Select
+                            variant="pill"
+                            className={`priority-select priority-${question.priority}`}
+                            label={`Priority for question ${index + 1}`}
+                            value={question.priority}
+                            onChange={(priority) => setQuestionPriority(question.key, priority)}
+                            options={[
+                              { value: 3, label: 'High priority', tone: 'high' },
+                              { value: 2, label: 'Medium priority', tone: 'medium' },
+                              { value: 1, label: 'Low priority', tone: 'low' },
+                            ]}
+                          />
                           <span className="question-index">Question {index + 1}</span>
                           <button className="icon-button push-right" type="button" aria-label={`Copy question ${index + 1}`} onClick={() => copyQuestion(question)}><Copy size={14} strokeWidth={1.5} /></button>
-                          <button className="icon-button" type="button" aria-label={`Delete question ${index + 1}`} onClick={() => deleteQuestion(question.key)}><Trash2 size={14} strokeWidth={1.5} /></button>
+                          <button className="icon-button" type="button" aria-label={`Delete question ${index + 1}`} onClick={() => setPendingDelete(question)}><Trash2 size={14} strokeWidth={1.5} /></button>
                         </div>
                         <label className="sr-only" htmlFor={`question-${question.key}`}>Edit question</label>
                         <input id={`question-${question.key}`} className="question-input" placeholder="Type your question" value={question.text} onChange={(event) => editQuestion(question.key, event.target.value)} />
@@ -831,6 +865,27 @@ function App() {
                     {!questions.length && <div className="no-questions"><strong>No open questions</strong><span>Add one if you still need something from the client.</span></div>}
                   </div>
                   <button className="mini-action add-question" type="button" onClick={addQuestion}><Plus size={14} strokeWidth={1.5} /> Add question</button>
+                  {questions.length > 0 && EXAMPLES.some((example) => example.value.trim() === result.original_text.trim()) && (
+                    <button className="mini-action add-question" type="button" onClick={() => {
+                      const done = resolveDemo(result);
+                      setResult(done);
+                      setCustomQuestions([]);
+                      setDeletedKeys([]);
+                      setBriefDraft(briefFromItems(done.items));
+                      setChecklistDraft(checklistFromItems(done.items));
+                      setBriefEdited(false);
+                      setChecklistEdited(false);
+                    }}>Fill demo answers</button>
+                  )}
+                  {pendingDelete && (
+                    <ConfirmDialog
+                      title="Delete this question?"
+                      detail={pendingDelete.text.trim() || 'Untitled question'}
+                      confirmLabel="Delete question"
+                      onCancel={() => setPendingDelete(null)}
+                      onConfirm={() => { deleteQuestion(pendingDelete.key); setPendingDelete(null); }}
+                    />
+                  )}
                   {channel && <MessageDialog channel={channel} brief={briefDraft} checklist={checklistDraft} questions={questionsMarkdown(writtenQuestions)} onCopy={copyText} onClose={() => setChannel(null)} />}
                 </section>
             <section className="card answer-card" ref={replySectionRef}>
@@ -863,38 +918,49 @@ function App() {
             )}
 
             {result && stage === 'brief' && (
-              <section className="card pane-card output-pane brief-pane">
-                <div className="tabs" role="tablist" aria-label="Generated outputs">
-                  <button type="button" role="tab" aria-selected={activeTab === 'brief'} onClick={() => setActiveTab('brief')}>Brief</button>
-                  <button type="button" role="tab" aria-selected={activeTab === 'list'} onClick={() => setActiveTab('list')}>Checklist</button>
-                </div>
-                {((activeTab === 'brief' && briefEdited) || (activeTab === 'list' && checklistEdited)) && (
-                  <p className="team-note" role="status">You edited this by hand, so newer item changes are not included. Use “Reset to generated” to include them.</p>
-                )}
-                <div className="output-actions">
-                  <button className="mini-action" type="button" onClick={() => void copyCurrent()}>{copied ? 'Copied' : 'Copy'}</button>
-                  <button className="mini-action" type="button" onClick={downloadCurrent}>Download .md</button>
-                </div>
-
-                {activeTab === 'brief' && (
-                  <div className="output-content">
-                    <div className="output-intro"><strong>Draft from confirmed facts only</strong><span>Anything unresolved stays under To be confirmed.</span></div>
-                    <label className="sr-only" htmlFor="brief-draft">Editable project brief</label>
-                    <textarea id="brief-draft" className="markdown-editor" value={briefDraft} onChange={(event) => { setBriefDraft(event.target.value); setBriefEdited(true); }} />
-                    {briefEdited && <button className="reset-draft" type="button" onClick={() => { setBriefDraft(briefFromItems(result.items)); setBriefEdited(false); }}>Reset to generated</button>}
+              <>
+                <section className={`card pane-card output-pane brief-pane${showProposal ? ' proposal-open' : ''}`}>
+                  <div className="tabs" role="tablist" aria-label="Generated outputs">
+                    <button type="button" role="tab" aria-selected={!showProposal && activeTab === 'brief'} onClick={() => { setShowProposal(false); setActiveTab('brief'); }}>Brief</button>
+                    <button type="button" role="tab" aria-selected={!showProposal && activeTab === 'list'} onClick={() => { setShowProposal(false); setActiveTab('list'); }}>Checklist</button>
+                    <button type="button" role="tab" aria-selected={showProposal} onClick={() => setShowProposal(true)}>Proposal</button>
                   </div>
-                )}
-
-                {activeTab === 'brief' && <Provenance items={result.items} />}
-
-                {activeTab === 'list' && (
-                  <div className="output-content">
-                    <label className="sr-only" htmlFor="checklist-draft">Editable deliverables checklist</label>
-                    <textarea id="checklist-draft" className="markdown-editor" value={checklistDraft} onChange={(event) => { setChecklistDraft(event.target.value); setChecklistEdited(true); }} />
-                    {checklistEdited && <button className="reset-draft" type="button" onClick={() => { setChecklistDraft(checklistFromItems(result.items)); setChecklistEdited(false); }}>Reset to generated</button>}
+                  {!showProposal && (<>
+                  {activeTab === 'list' && checklistEdited && (
+                    <p className="team-note" role="status">You edited this by hand, so newer item changes are not included. Use “Reset to generated” to include them.</p>
+                  )}
+                  <div className="output-actions">
+                    <button className="mini-action" type="button" onClick={() => void copyCurrent()}>{copied ? 'Copied' : 'Copy'}</button>
+                    <button className="mini-action" type="button" onClick={downloadCurrent}>Download .md</button>
+                    <div className="view-toggle push-right" role="group" aria-label="Editor view">
+                      <button type="button" aria-pressed={outputView === 'form'} onClick={() => setOutputView('form')}><PencilLine size={14} strokeWidth={1.75} /> Form</button>
+                      <button type="button" aria-pressed={outputView === 'source'} onClick={() => setOutputView('source')}><Code size={14} strokeWidth={1.75} /> Source</button>
+                    </div>
                   </div>
-                )}
-              </section>
+
+                  {!showProposal && activeTab === 'brief' && (
+                    <div className="output-content">
+                      <div className="output-intro"><strong>One section per feature and question</strong><span>Answers update the matching section. Your other edits are kept.</span></div>
+                      <BriefEditor kind="brief" view={outputView} value={briefDraft} onChange={(value) => { brief.edit(value); setBriefEdited(true); }} />
+                      <button className="mini-action add-section" type="button" onClick={() => { brief.addSection(); setBriefEdited(true); }}><Plus size={14} strokeWidth={1.5} /> Add section</button>
+                      {briefEdited && <button className="reset-draft" type="button" onClick={() => { brief.reset(); setBriefEdited(false); }}>Reset to generated</button>}
+                    </div>
+                  )}
+
+                  {activeTab === 'list' && (
+                    <div className="output-content">
+                      <BriefEditor kind="checklist" view={outputView} value={checklistDraft} onChange={(value) => { setChecklistDraft(value); setChecklistEdited(true); }} />
+                      {checklistEdited && <button className="reset-draft" type="button" onClick={() => { setChecklistDraft(checklistFromItems(result.items)); setChecklistEdited(false); }}>Reset to generated</button>}
+                    </div>
+                  )}
+                  </>)}
+                  <div hidden={!showProposal}>
+                    <ProposalPanel key={result.original_text} result={{ ...result, questions: writtenQuestions }} />
+                  </div>
+                </section>
+
+                {!showProposal && activeTab === 'brief' && <Provenance items={result.items} />}
+              </>
             )}
 
             {result && stage === 'share' && (

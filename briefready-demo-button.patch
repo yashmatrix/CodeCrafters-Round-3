@@ -1,0 +1,58 @@
+diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
+--- a/frontend/src/App.tsx
++++ b/frontend/src/App.tsx
+@@ -7,6 +7,7 @@
+ import ConfirmDialog from './components/ConfirmDialog';
+ import Select from './components/Select';
+ import ProposalPanel from './components/ProposalPanel';
++import { resolveDemo } from './lib/demo';
+ import MessageDialog, { type Channel } from './components/MessageDialog';
+ import { analyzeRequest, applyReply } from './lib/api';
+ import FeatureCard from './components/FeatureCard';
+@@ -862,6 +863,18 @@
+                     {!questions.length && <div className="no-questions"><strong>No open questions</strong><span>Add one if you still need something from the client.</span></div>}
+                   </div>
+                   <button className="mini-action add-question" type="button" onClick={addQuestion}><Plus size={14} strokeWidth={1.5} /> Add question</button>
++                  {questions.length > 0 && EXAMPLES.some((example) => example.value.trim() === result.original_text.trim()) && (
++                    <button className="mini-action add-question" type="button" onClick={() => {
++                      const done = resolveDemo(result);
++                      setResult(done);
++                      setCustomQuestions([]);
++                      setDeletedKeys([]);
++                      setBriefDraft(briefFromItems(done.items));
++                      setChecklistDraft(checklistFromItems(done.items));
++                      setBriefEdited(false);
++                      setChecklistEdited(false);
++                    }}>Fill demo answers</button>
++                  )}
+                   {pendingDelete && (
+                     <ConfirmDialog
+                       title="Delete this question?"
+diff --git a/frontend/src/lib/demo.ts b/frontend/src/lib/demo.ts
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/lib/demo.ts
+@@ -0,0 +1,23 @@
++import type { AnalyzeResponse } from '../types';
++
++/** Demo only: answers every open question with sample data. Exclusions stay excluded. */
++export function resolveDemo(result: AnalyzeResponse): AnalyzeResponse {
++  const groups = new Set<string>();
++  const items = result.items
++    // where the client gave conflicting values, keep the first
++    .filter((item) => !item.group_id || (!groups.has(item.group_id) && !!groups.add(item.group_id)))
++    .map((item) => ({
++      ...item,
++      status: 'Confirmed' as const,
++      polarity: item.polarity === 'undecided' ? item.suggested_reading === 'excluded' ? 'excluded' as const : 'required' as const : item.polarity,
++      flags: [],
++      questions: [],
++      team_note: item.questions.length ? `Demo answer: ${item.questions[0].suggested_default || 'Sample value'}` : item.team_note,
++    }));
++  return {
++    ...result,
++    items,
++    questions: [],
++    score: { confirmed: items.length, total: items.length, vague_terms: 0, conflicts: 0, flagged: 0, undecided: 0, risk: 'Low' },
++  };
++}

@@ -1,0 +1,6 @@
+[
+  {"id": "proc-plan", "name": "Requirements and planning", "when": "before", "tasks": [["Scope walkthrough", 1, 2, 3], ["Task plan", 1, 1, 2]]},
+  {"id": "proc-design", "name": "UI design", "when": "before", "tasks": [["Wireframes", 2, 3, 5], ["Visual design", 3, 4, 6]]},
+  {"id": "proc-test", "name": "Testing and fixes", "when": "after", "tasks": [["Functional and device testing", 3, 4, 6], ["Fixes", 2, 3, 5]]},
+  {"id": "proc-launch", "name": "Launch and handover", "when": "after", "tasks": [["Deployment", 1, 2, 3], ["Handover notes", 1, 1, 2]]}
+]

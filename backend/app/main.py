@@ -10,7 +10,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from .ai_merge import merge_ai_proposals
-from .llm import extract_with_llm, llm_configured
+from pydantic import BaseModel, Field
+
+from .llm import decompose_with_llm, extract_with_llm, llm_configured
 from .rules import (
     analyse_request,
     apply_client_reply,
@@ -64,6 +66,19 @@ def health() -> dict[str, Any]:
 def quote_is_exact(text: str, quote: str) -> bool:
     collapse = lambda value: re.sub(r"\s+", " ", value).strip()
     return bool(collapse(quote)) and collapse(quote) in collapse(text)
+
+
+class DecomposeRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    deliverable: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/api/decompose")
+async def decompose(request: DecomposeRequest):
+    modules = await decompose_with_llm(request.text, request.deliverable)
+    if modules is None:
+        raise HTTPException(503, "AI breakdown is unavailable. Enter the hours yourself.")
+    return {"modules": modules}
 
 
 @app.post("/api/analyze", response_model=AnalyzeResponse)

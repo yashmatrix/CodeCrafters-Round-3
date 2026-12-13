@@ -1,0 +1,145 @@
+diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
+index adc77cb..b956188 100644
+--- a/frontend/src/App.tsx
++++ b/frontend/src/App.tsx
+@@ -8,6 +8,7 @@ import ConfirmDialog from './components/ConfirmDialog';
+ import Select from './components/Select';
+ import ProposalPanel from './components/ProposalPanel';
+ import { resolveDemo } from './lib/demo';
++import { useBrief } from './lib/useBrief';
+ import MessageDialog, { type Channel } from './components/MessageDialog';
+ import { analyzeRequest, applyReply } from './lib/api';
+ import FeatureCard from './components/FeatureCard';
+@@ -188,6 +189,7 @@ import FeatureCard from './components/FeatureCard';
+   const [outputView, setOutputView] = useState<OutputView>('form');
+   const [showProposal, setShowProposal] = useState(false);
+   const replySectionRef = useRef<HTMLDivElement | null>(null);
++  const brief = useBrief(result, [...(result?.questions ?? []).filter((q) => !deletedKeys.includes(q.key)), ...customQuestions].filter((q) => q.text.trim()), briefDraft, setBriefDraft);
+ 
+   const questions = [
+     ...(result?.questions ?? []).filter((question) => !deletedKeys.includes(question.key)).sort((a, b) => b.priority - a.priority),
+@@ -924,7 +926,7 @@ import FeatureCard from './components/FeatureCard';
+                     <button type="button" role="tab" aria-selected={showProposal} onClick={() => setShowProposal(true)}>Proposal</button>
+                   </div>
+                   {!showProposal && (<>
+-                  {((activeTab === 'brief' && briefEdited) || (activeTab === 'list' && checklistEdited)) && (
++                  {activeTab === 'list' && checklistEdited && (
+                     <p className="team-note" role="status">You edited this by hand, so newer item changes are not included. Use “Reset to generated” to include them.</p>
+                   )}
+                   <div className="output-actions">
+@@ -938,9 +940,10 @@ import FeatureCard from './components/FeatureCard';
+ 
+                   {!showProposal && activeTab === 'brief' && (
+                     <div className="output-content">
+-                      <div className="output-intro"><strong>Draft from confirmed facts only</strong><span>Anything unresolved stays under To be confirmed.</span></div>
+-                      <BriefEditor kind="brief" view={outputView} value={briefDraft} onChange={(value) => { setBriefDraft(value); setBriefEdited(true); }} />
+-                      {briefEdited && <button className="reset-draft" type="button" onClick={() => { setBriefDraft(briefFromItems(result.items)); setBriefEdited(false); }}>Reset to generated</button>}
++                      <div className="output-intro"><strong>One section per feature and question</strong><span>Answers update the matching section. Your other edits are kept.</span></div>
++                      <BriefEditor kind="brief" view={outputView} value={briefDraft} onChange={(value) => { brief.edit(value); setBriefEdited(true); }} />
++                      <button className="mini-action add-section" type="button" onClick={() => { brief.addSection(); setBriefEdited(true); }}><Plus size={14} strokeWidth={1.5} /> Add section</button>
++                      {briefEdited && <button className="reset-draft" type="button" onClick={() => { brief.reset(); setBriefEdited(false); }}>Reset to generated</button>}
+                     </div>
+                   )}
+ 
+diff --git a/frontend/src/lib/brief.css b/frontend/src/lib/brief.css
+new file mode 100644
+index 0000000..2b53b1b
+--- /dev/null
++++ b/frontend/src/lib/brief.css
+@@ -0,0 +1,3 @@
++/* The priority class also sits on the dropdown wrapper, which drew a square behind the pill. */
++.priority-select.priority-1, .priority-select.priority-2, .priority-select.priority-3 { background: transparent; }
++.add-section { align-self: flex-start; margin-top: 12px; }
+diff --git a/frontend/src/lib/briefText.ts b/frontend/src/lib/briefText.ts
+new file mode 100644
+index 0000000..3f352af
+--- /dev/null
++++ b/frontend/src/lib/briefText.ts
+@@ -0,0 +1,61 @@
++import type { AnalyzeResponse, ClientQuestion } from '../types';
++
++export type Asked = Map<string, { text: string; itemId?: string }>;
++type Result = AnalyzeResponse & { answers?: { question: string; answer: string }[] };
++
++function split(md: string) {
++  const [head, ...rest] = md.split(/^(?=## )/m);
++  const sections = new Map(rest.map((s) => {
++    const [title, ...body] = s.split('\n');
++    return [title.slice(3), body.join('\n').replace(/\n+$/, '')] as const;
++  }));
++  return { head: head.replace(/\n+$/, ''), sections };
++}
++export const join = (head: string, sections: Map<string, string>) =>
++  [head, ...[...sections].map(([title, body]) => `## ${title}\n${body}`)].join('\n\n');
++
++/** One section per feature or fact, and one per question. `asked` remembers questions so answers can be shown. */
++export function briefSections(result: Result, open: ClientQuestion[], asked: Asked): string {
++  const sections = new Map<string, string>();
++  const add = (title: string, body: string) => {
++    let name = title.replace(/\n/g, ' ');
++    for (let n = 2; sections.has(name); n++) name = `${title} (${n})`;
++    sections.set(name, body);
++  };
++  const evidence = (quote: string | null, source: string) => (quote ? ` _(${source === 'Client reply' ? 'client reply' : 'client'}: “${quote}”)_` : '');
++
++  for (const i of result.items.filter((x) => x.kind !== 'missing')) {
++    const state = i.polarity === 'excluded' ? 'Not included' : i.status === 'Confirmed' ? 'Confirmed' : 'To be confirmed';
++    add(i.label, `- ${state}${evidence(i.quote, i.source)}`);
++  }
++  for (const q of open) asked.set(q.key, { text: q.text, itemId: result.items.find((i) => i.questions.some((x) => x.key === q.key))?.id ?? asked.get(q.key)?.itemId });
++  for (const [key, q] of asked) {
++    if (open.some((x) => x.key === key)) { add(q.text, '- Awaiting answer'); continue; }
++    // Still in the analysis but not on screen means the user deleted it.
++    if (key.startsWith('custom-') || result.questions.some((x) => x.key === key)) continue;
++    const demo = result.answers?.find((a) => a.question === q.text);
++    const item = result.items.find((i) => i.id === q.itemId);
++    add(q.text, demo ? `- Answer (sample): ${demo.answer}` : item?.quote ? `- Answer: ${item.label}${evidence(item.quote, item.source)}` : '- Answered');
++  }
++  return join('# Project brief (draft)\n_One section for each feature and question. Answers appear as they come in._', sections);
++}
++
++/** Takes changed sections from `next`, keeps hand edits and removals elsewhere, and keeps added sections. */
++export function mergeBrief(current: string, previous: string, next: string): string {
++  if (!current) return next;
++  const cur = split(current), prev = split(previous), gen = split(next);
++  const out = new Map<string, string>();
++  for (const [title, body] of gen.sections) {
++    if (prev.sections.get(title) !== body) out.set(title, body);
++    else if (cur.sections.has(title)) out.set(title, cur.sections.get(title)!);
++  }
++  for (const [title, body] of cur.sections) if (!prev.sections.has(title) && !gen.sections.has(title)) out.set(title, body);
++  return join(cur.head, out);
++}
++
++export function withNewSection(md: string): string {
++  const { sections } = split(md);
++  let title = 'New section';
++  for (let n = 2; sections.has(title); n++) title = `New section ${n}`;
++  return `${md.replace(/\n+$/, '')}\n\n## ${title}\n- `;
++}
+diff --git a/frontend/src/lib/useBrief.ts b/frontend/src/lib/useBrief.ts
+new file mode 100644
+index 0000000..17a0599
+--- /dev/null
++++ b/frontend/src/lib/useBrief.ts
+@@ -0,0 +1,20 @@
++import { useEffect, useRef } from 'react';
++import type { AnalyzeResponse, ClientQuestion } from '../types';
++import { briefSections, mergeBrief, withNewSection, type Asked } from './briefText';
++import './brief.css';
++
++/** Keeps the brief draft in step with answers without losing hand edits. */
++export function useBrief(result: AnalyzeResponse | null, open: ClientQuestion[], draft: string, setDraft: (value: string) => void) {
++  const store = useRef({ request: '', own: '', generated: '', asked: new Map() as Asked });
++  useEffect(() => {
++    const s = store.current;
++    if (!result) { s.request = ''; return; }
++    if (s.request !== result.original_text) Object.assign(s, { request: result.original_text, own: '', generated: '', asked: new Map() });
++    const next = briefSections(result, open, s.asked);
++    s.own = mergeBrief(s.own, s.generated, next);
++    s.generated = next;
++    if (draft !== s.own) setDraft(s.own);
++  });
++  const edit = (value: string) => { store.current.own = value; setDraft(value); };
++  return { edit, reset: () => edit(store.current.generated), addSection: () => edit(withNewSection(store.current.own)) };
++}

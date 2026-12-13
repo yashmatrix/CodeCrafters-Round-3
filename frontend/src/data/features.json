@@ -1,0 +1,16 @@
+[
+  {"id": "pages", "name": "Website pages", "match": "web ?site|landing page|\\bpages?\\b", "tasks": [["Layout and navigation", 2, 4, 6], ["Page sections", 4, 6, 10], ["Responsive styling", 2, 3, 5]]},
+  {"id": "contact", "name": "Contact form", "match": "contact|enquiry", "tasks": [["Form and validation", 1, 2, 3], ["Email delivery", 1, 1, 2]]},
+  {"id": "catalog", "name": "Product catalog", "match": "catalog|product (list|page)|products? (dikh|show)", "tasks": [["Product data model", 2, 3, 4], ["Listing and detail pages", 4, 6, 9], ["Search and categories", 2, 3, 5]]},
+  {"id": "cart", "name": "Shopping cart", "match": "\\bcart\\b", "tasks": [["Add, update and remove", 3, 4, 6], ["Totals and saved cart", 3, 4, 6]]},
+  {"id": "order", "name": "Order placement", "match": "checkout|place (an )?order|order placement|online order", "tasks": [["Address and summary form", 3, 4, 6], ["Order saving and confirmation", 3, 4, 6]]},
+  {"id": "manage", "name": "Order management", "match": "order (management|tracking|status)|manage orders", "tasks": [["Order list and filters", 4, 6, 9], ["Status updates", 4, 6, 9]]},
+  {"id": "cod", "name": "Cash on delivery", "match": "\\bcod\\b|cash on delivery", "tasks": [["COD option and order flag", 2, 3, 4]]},
+  {"id": "whatsapp", "name": "WhatsApp order submission", "match": "whats ?app", "tasks": [["Order message and link", 2, 3, 4], ["Device testing", 1, 1, 2]]},
+  {"id": "gateway", "name": "Online payment gateway", "match": "payment gateway|razorpay|stripe|\\bupi\\b|online payments?", "tasks": [["Provider setup", 2, 3, 5], ["Checkout integration", 5, 7, 10], ["Webhooks and failures", 3, 4, 5]]},
+  {"id": "receipts", "name": "Receipts and reconciliation", "match": "receipt|reconcil|invoice", "tasks": [["Receipt generation", 3, 4, 6], ["Payment matching report", 3, 4, 6]]},
+  {"id": "admin", "name": "Admin dashboard", "match": "admin|dashboard", "tasks": [["Admin login and roles", 3, 4, 6], ["Data tables and editing", 5, 8, 12], ["Summary view", 2, 4, 6]]},
+  {"id": "auth", "name": "Customer accounts", "match": "log ?in|sign ?up|accounts?\\b", "tasks": [["Sign up and login", 3, 5, 7], ["Password reset and profile", 3, 5, 7]]},
+  {"id": "bookings", "name": "Bookings", "match": "booking|appointment|slot", "tasks": [["Slots and availability", 4, 6, 9], ["Booking and cancellation", 4, 6, 9]]},
+  {"id": "chat", "name": "In-app chat", "match": "\\bchat\\b", "tasks": [["Messaging screen", 4, 6, 9], ["Delivery and history", 4, 8, 12]]}
+]

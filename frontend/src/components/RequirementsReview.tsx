@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { AlertCircle, Check, CheckCircle2, ChevronDown, CircleDashed, CircleHelp, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, ChevronRight, ListPlus, Plus, ShieldAlert, SquarePen, Trash, X } from 'lucide-react';
 import type { EvidenceItem, Status } from '../types';
+import Select from './Select';
+import { statusIcon, statusTone } from './statusMeta';
 
 export type NewRequirement = {
   label: string;
@@ -30,12 +32,6 @@ const GROUPS: { status: Status; title: string }[] = [
   { status: 'Confirmed', title: 'Confirmed: clearly stated' },
 ];
 
-function statusIcon(status: Status, size = 18): ReactNode {
-  if (status === 'Confirmed') return <CheckCircle2 size={size} />;
-  if (status === 'Missing') return <CircleDashed size={size} />;
-  return <CircleHelp size={size} />;
-}
-
 function AddRequirementForm({ onAdd, onCancel }: { onAdd: Props['onAdd']; onCancel: () => void }) {
   const [label, setLabel] = useState('');
   const [status, setStatus] = useState<Status>('Unclear');
@@ -59,22 +55,32 @@ function AddRequirementForm({ onAdd, onCancel }: { onAdd: Props['onAdd']; onCanc
           onKeyDown={(event) => { if (event.key === 'Enter') submit(); }}
         />
       </label>
-      <label className="req-field">
+      <div className="req-field">
         <span>Status</span>
-        <select value={status} onChange={(event) => setStatus(event.target.value as Status)}>
-          <option value="Unclear">Unclear</option>
-          <option value="Missing">Missing</option>
-          <option value="Confirmed">Confirmed</option>
-        </select>
-      </label>
-      <label className="req-field">
+        <Select
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: 'Unclear', label: 'Unclear', tone: 'unclear' },
+            { value: 'Missing', label: 'Missing', tone: 'missing' },
+            { value: 'Confirmed', label: 'Confirmed', tone: 'confirmed' },
+          ]}
+        />
+      </div>
+      <div className="req-field">
         <span>Type</span>
-        <select value={kind} onChange={(event) => setKind(event.target.value as NewRequirement['kind'])}>
-          <option value="feature">Feature</option>
-          <option value="deliverable">Deliverable</option>
-          <option value="decision">Decision</option>
-        </select>
-      </label>
+        <Select
+          label="Type"
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: 'feature', label: 'Feature', tone: 'plain' },
+            { value: 'deliverable', label: 'Deliverable', tone: 'plain' },
+            { value: 'decision', label: 'Decision', tone: 'plain' },
+          ]}
+        />
+      </div>
       {status === 'Confirmed' && (
         <label className="req-field req-field-wide">
           <span>How did the client confirm this?</span>
@@ -82,7 +88,7 @@ function AddRequirementForm({ onAdd, onCancel }: { onAdd: Props['onAdd']; onCanc
         </label>
       )}
       <div className="req-form-actions">
-        <button type="button" className="primary-button req-small-primary" onClick={submit}><Plus size={15} /> Add</button>
+        <button type="button" className="primary-button req-small-primary" onClick={submit}><Plus size={15} strokeWidth={1.75} /> Add</button>
         <button type="button" className="mini-action" onClick={onCancel}>Cancel</button>
       </div>
     </div>
@@ -125,7 +131,7 @@ function RequirementRow({
   }
 
   return (
-    <article className={`req-row req-${item.status.toLowerCase()} ${needsReview ? 'item-needs-review' : ''}`} id={`item-${item.id}`}>
+    <article className={`req-row req-${statusTone(item.status)} ${expanded ? 'is-open' : ''} ${needsReview ? 'item-needs-review' : ''}`} id={`item-${item.id}`}>
       <div className="req-main">
         <span className="req-status-icon" aria-hidden="true">{statusIcon(item.status)}</span>
 
@@ -141,21 +147,27 @@ function RequirementRow({
               onChange={(event) => setDraftLabel(event.target.value)}
               onKeyDown={(event) => { if (event.key === 'Enter') save(); }}
             />
-            <label className="sr-only" htmlFor={`status-${item.id}`}>Status for {item.label}</label>
-            <select id={`status-${item.id}`} className="status-select req-edit-select" value={draftStatus} onChange={(event) => setDraftStatus(event.target.value as Status)}>
-              <option value="Confirmed" disabled={item.status !== 'Confirmed' && (item.flags.length > 0 || item.kind === 'vague' || item.kind === 'missing' || !item.quote)}>Confirmed</option>
-              <option value="Unclear">Unclear</option>
-              <option value="Missing" disabled={Boolean(item.quote)}>Missing</option>
-            </select>
-            <button type="button" className="req-icon-btn req-save" aria-label="Save changes" onClick={save}><Check size={17} /></button>
-            <button type="button" className="req-icon-btn" aria-label="Cancel editing" onClick={() => setEditing(false)}><X size={17} /></button>
+            <Select
+              id={`status-${item.id}`}
+              className="req-edit-select"
+              label={`Status for ${item.label}`}
+              value={draftStatus}
+              onChange={setDraftStatus}
+              options={[
+                { value: 'Confirmed', label: 'Confirmed', tone: 'confirmed', disabled: item.status !== 'Confirmed' && (item.flags.length > 0 || item.kind === 'vague' || item.kind === 'missing' || !item.quote), hint: 'Needs review or a client note first' },
+                { value: 'Unclear', label: 'Unclear', tone: 'unclear' },
+                { value: 'Missing', label: 'Missing', tone: 'missing', disabled: Boolean(item.quote), hint: 'Has a client quote' },
+              ]}
+            />
+            <button type="button" className="req-icon-btn req-save" aria-label="Save changes" onClick={save}><Check size={17} strokeWidth={1.75} /></button>
+            <button type="button" className="req-icon-btn" aria-label="Cancel editing" onClick={() => setEditing(false)}><X size={17} strokeWidth={1.75} /></button>
           </div>
         ) : (
           <>
             <div className="req-text">
               <div className="req-title-line">
                 <h4>{item.label}</h4>
-                {needsReview && <span className="review-badge"><AlertCircle size={12} /> Review</span>}
+                {needsReview && <span className="review-badge"><ShieldAlert size={12} strokeWidth={2} /> Review</span>}
                 {item.polarity === 'excluded' && <span className="neutral-badge">Excluded</span>}
                 {item.edited && <span className="neutral-badge">Edited</span>}
               </div>
@@ -165,10 +177,10 @@ function RequirementRow({
               {openQuestions > 0 && <span className="req-pill">{openQuestions} open question{openQuestions === 1 ? '' : 's'}</span>}
               <div className="req-controls">
                 <button type="button" className="req-icon-btn" aria-expanded={expanded} aria-controls={detailsId} aria-label={`${expanded ? 'Hide' : 'Show'} details for ${item.label}`} onClick={onToggle}>
-                  <ChevronDown size={18} className={expanded ? 'req-chevron is-open' : 'req-chevron'} />
+                  <ChevronRight size={18} strokeWidth={1.75} className={expanded ? 'req-chevron is-open' : 'req-chevron'} />
                 </button>
-                <button type="button" className="req-icon-btn" aria-label={`Edit ${item.label}`} onClick={startEdit}><Pencil size={17} /></button>
-                <button type="button" className="req-icon-btn req-trash" aria-label={`Delete ${item.label}`} onClick={() => setDeleting(true)}><Trash2 size={17} /></button>
+                <button type="button" className="req-icon-btn" aria-label={`Edit ${item.label}`} onClick={startEdit}><SquarePen size={17} strokeWidth={1.75} /></button>
+                <button type="button" className="req-icon-btn req-trash" aria-label={`Delete ${item.label}`} onClick={() => setDeleting(true)}><Trash size={17} strokeWidth={1.75} /></button>
               </div>
             </div>
           </>
@@ -178,20 +190,23 @@ function RequirementRow({
       {deleting && (
         <div className="req-delete-confirm" role="alertdialog" aria-label={`Delete ${item.label}?`}>
           <span>Delete this requirement? Its questions are removed too.</span>
-          <button type="button" className="mini-action req-danger" onClick={() => onDelete(item)}><Trash2 size={13} /> Delete</button>
+          <button type="button" className="mini-action req-danger" onClick={() => onDelete(item)}><Trash size={13} strokeWidth={1.75} /> Delete</button>
           <button type="button" className="mini-action" onClick={() => setDeleting(false)}>Cancel</button>
         </div>
       )}
 
       {expanded && !editing && (
         <div className="req-details" id={detailsId}>
-          <div className="item-evidence">
-            {item.quote
-              ? <><strong>{item.source === 'Request' ? 'Client' : item.source}:</strong> “{item.quote}”</>
-              : item.source === 'Checklist' ? 'No quote. Added by the project-type checklist.' : `No quote. ${item.source}.`}
+          <div className="req-block">
+            <span className="eyebrow">{item.quote ? (item.source === 'Request' ? 'IN THE CLIENT’S WORDS' : `FROM ${item.source.toUpperCase()}`) : 'NO CLIENT QUOTE'}</span>
+            <div className="item-evidence">
+              {item.quote
+                ? <>“{item.quote}”</>
+                : item.source === 'Checklist' ? 'Added by the project-type checklist.' : `${item.source}.`}
+            </div>
           </div>
           {item.team_note && <p className="team-note"><strong>Team note:</strong> {item.team_note}</p>}
-          {item.flags.map((flag, index) => <div className="flag-message" key={`${item.id}-flag-${index}`}><AlertCircle size={14} /> <span>{flag.message}</span></div>)}
+          {item.flags.map((flag, index) => <div className="flag-message" key={`${item.id}-flag-${index}`}><ShieldAlert size={14} strokeWidth={1.75} /> <span>{flag.message}</span></div>)}
           {item.condition && <p className="condition-line">Condition captured: “{item.condition}”</p>}
           {openQuestions > 0 && (
             <ul className="req-questions" aria-label="Open questions">
@@ -253,9 +268,9 @@ export default function RequirementsReview({
 
   const chips: { id: Filter; label: string; count: number; icon?: ReactNode }[] = [
     { id: 'all', label: 'All', count: items.length },
-    { id: 'Unclear', label: 'Unclear', count: counts.Unclear, icon: <CircleHelp size={16} className="chip-unclear" /> },
-    { id: 'Missing', label: 'Missing', count: counts.Missing, icon: <CircleDashed size={16} className="chip-missing" /> },
-    { id: 'Confirmed', label: 'Confirmed', count: counts.Confirmed, icon: <CheckCircle2 size={16} className="chip-confirmed" /> },
+    { id: 'Unclear', label: 'Unclear', count: counts.Unclear, icon: <span className="chip-unclear">{statusIcon('Unclear', 16)}</span> },
+    { id: 'Missing', label: 'Missing', count: counts.Missing, icon: <span className="chip-missing">{statusIcon('Missing', 16)}</span> },
+    { id: 'Confirmed', label: 'Confirmed', count: counts.Confirmed, icon: <span className="chip-confirmed">{statusIcon('Confirmed', 16)}</span> },
   ];
   const visibleGroups = GROUPS.filter((group) => (filter === 'all' || filter === group.status) && counts[group.status] > 0);
 
@@ -267,7 +282,7 @@ export default function RequirementsReview({
             {chip.icon}{chip.label} <span className="n">{chip.count}</span>
           </button>
         ))}
-        <button type="button" className="req-add" aria-expanded={adding} onClick={() => setAdding((value) => !value)}><Plus size={16} /> Add requirement</button>
+        <button type="button" className="req-add" aria-expanded={adding} onClick={() => setAdding((value) => !value)}><ListPlus size={16} strokeWidth={1.75} /> Add requirement</button>
       </div>
 
       {adding && <AddRequirementForm onAdd={onAdd} onCancel={() => setAdding(false)} />}
