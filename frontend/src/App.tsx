@@ -214,6 +214,14 @@ function App() {
     window.addEventListener('resize', check);
     return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check); };
   }, []);
+  useEffect(() => {
+    if (!navMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNavMenuOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [navMenuOpen]);
   const vagueOptions = useVagueOptions(result?.original_text ?? '');
   const brief = useBrief(result, [...(result?.questions ?? []).filter((q) => !deletedKeys.includes(q.key)), ...customQuestions].filter((q) => q.text.trim()), briefDraft, setBriefDraft);
 
