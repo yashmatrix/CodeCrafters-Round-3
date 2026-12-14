@@ -119,6 +119,17 @@ class ReplyChange(BaseModel):
     new_value: str | None = None
 
 
+class ReplySuggestion(BaseModel):
+    """An AI-proposed answer. It changes nothing until a person accepts it."""
+    question_id: str
+    question: str
+    item_id: str
+    label: str
+    quote: str
+    polarity: Polarity
+    warnings: list[str] = Field(default_factory=list)
+
+
 class ReplyResponse(BaseModel):
     items: list[EvidenceItem]
     questions: list[ClientQuestion]
@@ -127,3 +138,24 @@ class ReplyResponse(BaseModel):
     changes: list[ReplyChange]
     matched_count: int
     message: str
+    ai_status: Literal["used", "skipped", "failed"] = "skipped"
+    ai_error: str | None = None
+    ai_suggestions: list[ReplySuggestion] = Field(default_factory=list)
+    ai_rejected: int = 0
+
+
+class QuestionText(BaseModel):
+    key: str = Field(min_length=1, max_length=100)
+    text: str = Field(min_length=1, max_length=500)
+
+
+class RewriteRequest(BaseModel):
+    request_text: str = Field(min_length=1, max_length=4000)
+    questions: list[QuestionText] = Field(min_length=1, max_length=40)
+
+
+class RewriteResponse(BaseModel):
+    status: Literal["used", "failed"]
+    error: str | None = None
+    rewrites: dict[str, str] = Field(default_factory=dict)
+    rejected: int = 0

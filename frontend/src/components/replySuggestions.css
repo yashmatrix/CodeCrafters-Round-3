@@ -1,0 +1,11 @@
+.ai-drafts:not(:empty) { margin-top: 16px; }
+.ai-drafts ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.ai-drafts li { padding: 16px 0; border-top: 1px solid var(--line); }
+.ai-drafts li p { margin: 4px 0; font-size: var(--fs-14); }
+.ai-drafts blockquote { margin: 8px 0; padding-left: 12px; border-left: 1px solid var(--line-strong); color: var(--text-body); font-size: var(--fs-16); overflow-wrap: anywhere; }
+.ai-label { color: var(--text-muted); font-size: var(--fs-12); }
+.ai-actions, .ai-edit { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
+.ai-drafts .mini-action { font-size: var(--fs-14); }
+.ai-edit label { display: grid; flex: 1 1 100%; gap: 4px; color: var(--text-muted); font-size: var(--fs-12); }
+.ai-edit input:not([type="checkbox"]) { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--surface-subtle); color: var(--text); font-size: var(--fs-16); }
+.ai-edit .ai-check { display: flex; align-items: center; min-height: 44px; gap: 8px; }

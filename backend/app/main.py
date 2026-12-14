@@ -12,7 +12,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from .ai_merge import merge_ai_proposals
 from pydantic import BaseModel, Field
 
-from .llm import decompose_with_llm, extract_with_llm, llm_configured
+from .llm import call_json, decompose_with_llm, extract_with_llm, llm_configured
+from .reply_ai import REPLY_PROMPT, build_suggestions, reply_payload, validate_matches
+from .rewrite_ai import REWRITE_PROMPT, validate_rewrites
 from .rules import (
     analyse_request,
     apply_client_reply,
@@ -24,6 +26,8 @@ from .schemas import (
     AnalyzeResponse,
     ReplyRequest,
     ReplyResponse,
+    RewriteRequest,
+    RewriteResponse,
 )
 
 logger = logging.getLogger("briefready")
@@ -120,7 +124,7 @@ async def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
 
 
 @app.post("/api/reply", response_model=ReplyResponse)
-def reply(request: ReplyRequest) -> ReplyResponse:
+async def reply(request: ReplyRequest) -> ReplyResponse:
     try:
         items, before_score, after_score, changes, matched_count, message = apply_client_reply(
             request.original_text,
@@ -132,12 +136,54 @@ def reply(request: ReplyRequest) -> ReplyResponse:
         logger.exception("Could not apply client reply")
         raise HTTPException(status_code=422, detail="Could not apply the client reply to the current review.") from exc
 
+    questions = collect_questions(items)
+    ai: dict[str, Any] = {"ai_status": "skipped"}
+    # Items the rules already read from this reply are settled by the rules; the model cannot override them.
+    by_rules = {change.item_id for change in changes}
+    open_questions = [
+        q for q in questions
+        if not any(i.id in by_rules for i in items if any(x.key == q.key for x in i.questions))
+    ]
+    if open_questions:
+        result = await call_json(
+            REPLY_PROMPT,
+            reply_payload(request.reply_text, open_questions),
+            lambda parsed: validate_matches(parsed, request.reply_text, {q.key for q in open_questions}),
+        )
+        if result.error:
+            ai = {"ai_status": "failed", "ai_error": result.error}
+        else:
+            matches, rejected = result.data
+            ai = {
+                "ai_status": "used",
+                "ai_rejected": rejected,
+                "ai_suggestions": build_suggestions(request.reply_text, items, open_questions, matches),
+            }
+
     return ReplyResponse(
+        **ai,
         items=items,
-        questions=collect_questions(items),
+        questions=questions,
         before_score=before_score,
         after_score=after_score,
         changes=changes,
         matched_count=matched_count,
         message=message,
     )
+
+
+@app.post("/api/questions/rewrite", response_model=RewriteResponse)
+async def rewrite_questions(request: RewriteRequest) -> RewriteResponse:
+    originals = {q.key: q.text for q in request.questions}
+    result = await call_json(
+        REWRITE_PROMPT,
+        {
+            "client_request_as_data": request.request_text,
+            "questions": [{"id": key, "text": text} for key, text in originals.items()],
+        },
+        lambda parsed: validate_rewrites(parsed, originals, request.request_text),
+    )
+    if result.error:
+        return RewriteResponse(status="failed", error=result.error)
+    rewrites, rejected = result.data
+    return RewriteResponse(status="used", rewrites=rewrites, rejected=rejected)

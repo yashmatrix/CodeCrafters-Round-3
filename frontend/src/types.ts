@@ -68,6 +68,16 @@ export interface ReplyChange {
   new_value: string | null;
 }
 
+export interface ReplySuggestion {
+  question_id: string;
+  question: string;
+  item_id: string;
+  label: string;
+  quote: string;
+  polarity: Polarity;
+  warnings: string[];
+}
+
 export interface ReplyResponse {
   items: EvidenceItem[];
   questions: ClientQuestion[];
@@ -76,4 +86,8 @@ export interface ReplyResponse {
   changes: ReplyChange[];
   matched_count: number;
   message: string;
+  ai_status: 'used' | 'skipped' | 'failed';
+  ai_error: string | null;
+  ai_suggestions: ReplySuggestion[];
+  ai_rejected: number;
 }

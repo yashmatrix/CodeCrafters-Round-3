@@ -36,6 +36,13 @@ export function analyzeRequest(text: string, projectType: ProjectType) {
   });
 }
 
+export function rewriteQuestions(requestText: string, questions: { key: string; text: string }[]) {
+  return request<{ status: 'used' | 'failed'; error: string | null; rewrites: Record<string, string>; rejected: number }>('/api/questions/rewrite', {
+    method: 'POST',
+    body: JSON.stringify({ request_text: requestText, questions }),
+  });
+}
+
 export function applyReply(originalText: string, projectType: Exclude<ProjectType, 'auto'>, items: EvidenceItem[], replyText: string) {
   return request<ReplyResponse>('/api/reply', {
     method: 'POST',

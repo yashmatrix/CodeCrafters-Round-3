@@ -11,7 +11,10 @@ import ProposalPanel from './components/ProposalPanel';
 import { resolveDemo } from './lib/demo';
 import { useBrief } from './lib/useBrief';
 import MessageDialog, { type Channel } from './components/MessageDialog';
-import { analyzeRequest, applyReply } from './lib/api';
+import { analyzeRequest, applyReply, rewriteQuestions } from './lib/api';
+import QuestionRewrite, { type Rewrite } from './components/QuestionRewrite';
+import ReplySuggestions from './components/ReplySuggestions';
+import { aiReplyNote, applySuggestion, draftTarget, rewriteNote } from './lib/replySuggestions';
 import HeroBackground from './components/HeroBackground';
 import HowItWorks from './components/HowItWorks';
 import SplitWords from './components/SplitWords';
@@ -25,6 +28,8 @@ import type {
   EvidenceItem,
   ProjectType,
   ReplyResponse,
+  ReplySuggestion,
+  Polarity,
   Status,
 } from './types';
 
@@ -178,6 +183,7 @@ function App() {
   const [checklistEdited, setChecklistEdited] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replyResult, setReplyResult] = useState<ReplyResponse | null>(null);
+  const [aiReply, setAiReply] = useState<{ request: string; note: string; drafts: ReplySuggestion[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [replyLoading, setReplyLoading] = useState(false);
   const [error, setError] = useState('');
@@ -192,6 +198,8 @@ function App() {
   const [pendingDelete, setPendingDelete] = useState<ClientQuestion | null>(null);
   const [outputView, setOutputView] = useState<OutputView>('form');
   const [showProposal, setShowProposal] = useState(false);
+  const [rewrites, setRewrites] = useState<{ request: string; note: string; byKey: Record<string, Rewrite> }>({ request: '', note: '', byKey: {} });
+  const [rewriting, setRewriting] = useState(false);
   const replySectionRef = useRef<HTMLDivElement | null>(null);
   const [overHero, setOverHero] = useState(true);
   useEffect(() => {
@@ -246,6 +254,8 @@ function App() {
     setError('');
     setNotice('');
     setReplyResult(null);
+    setAiReply(null);
+    setRewrites({ request: '', note: '', byKey: {} });
     setNoteDrafts({});
     setReplyText('');
     try {
@@ -461,6 +471,40 @@ function App() {
     setResult({ ...result, items, questions: updatedQuestions });
   }
 
+  async function rewriteWithAi() {
+    if (!result) return;
+    const request = result.original_text;
+    // Accepted rewrites are not sent again, so the toggle always returns to the true original.
+    const kept = rewrites.request === request ? rewrites.byKey : {};
+    const sent = writtenQuestions.filter((question) => question.text.length <= 500 && !kept[question.key]?.accepted).slice(0, 40)
+      .map(({ key, text }) => ({ key, text }));
+    if (!sent.length) return;
+    setRewriting(true);
+    setRewrites((current) => ({ request, note: 'Rewriting…', byKey: current.request === request ? current.byKey : {} }));
+    try {
+      const response = await rewriteQuestions(request, sent);
+      const made = Object.fromEntries(sent.filter(({ key }) => response.rewrites[key])
+        .map(({ key, text }) => [key, { original: text, rewrite: response.rewrites[key], accepted: false }]));
+      setRewrites((current) => ({
+        request,
+        note: rewriteNote(response.error, Object.keys(made).length, response.rejected),
+        byKey: { ...current.byKey, ...made },
+      }));
+    } catch (caught) {
+      setRewrites((current) => ({ ...current, note: caught instanceof Error ? caught.message : 'Could not rewrite the questions.' }));
+    } finally {
+      setRewriting(false);
+    }
+  }
+
+  function setRewrite(key: string, next: Rewrite | null) {
+    setRewrites((current) => {
+      const byKey = { ...current.byKey };
+      if (next) byKey[key] = next; else delete byKey[key];
+      return { ...current, note: '', byKey };
+    });
+  }
+
   function addQuestion() {
     const key = `custom-${Date.now()}`;
     setCustomQuestions((current) => [...current, { key, text: '', why: '', suggested_default: '', priority: 2 }]);
@@ -562,6 +606,11 @@ function App() {
       if (!briefEdited) setBriefDraft(briefFromItems(response.items));
       if (!checklistEdited) setChecklistDraft(checklistFromItems(response.items));
       setReplyResult(response);
+      setAiReply({
+        request: result.original_text,
+        note: aiReplyNote(response.ai_status, response.ai_error, response.ai_suggestions.length, response.ai_rejected),
+        drafts: response.ai_suggestions,
+      });
       setNotice(response.message);
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : 'Could not apply the client reply.');
@@ -570,11 +619,27 @@ function App() {
     }
   }
 
+  const liveDrafts = result && aiReply && aiReply.request === result.original_text
+    ? aiReply.drafts.filter((draft) => draftTarget(result.items, draft)) : [];
+
+  function dropDraft(draft: ReplySuggestion) {
+    setAiReply((current) => current ? { ...current, note: '', drafts: current.drafts.filter((other) => other.question_id !== draft.question_id) } : current);
+  }
+
+  function recordDraft(draft: ReplySuggestion, edited?: { answer: string; polarity: Polarity }) {
+    if (!result) return;
+    replaceItems(applySuggestion(result.items, draft, edited));
+    dropDraft(draft);
+    setNotice('Answer recorded from the client’s reply.');
+  }
+
   function clearAll() {
     setRequestText('');
     setReplyText('');
     setResult(null);
     setReplyResult(null);
+    setAiReply(null);
+    setRewrites({ request: '', note: '', byKey: {} });
     setBriefDraft('');
     setChecklistDraft('');
     setBriefEdited(false);
@@ -832,6 +897,7 @@ function App() {
                     <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={() => setChannel('email')}><Mail size={14} strokeWidth={1.5} /> Email</button>
                     <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={() => setChannel('whatsapp')}><MessageCircle size={14} strokeWidth={1.5} /> WhatsApp</button>
                     <button className="mini-action" type="button" disabled={!writtenQuestions.length} onClick={downloadClientPage}>Download client page (.html)</button>
+                    <button className="mini-action" type="button" disabled={rewriting || !writtenQuestions.length} onClick={() => void rewriteWithAi()}>{rewriting ? 'Rewriting…' : 'Rewrite with AI'}</button>
                     {questions.length > 0 && EXAMPLES.some((example) => example.value.trim() === result.original_text.trim()) && (
                       <button className="mini-action" type="button" onClick={() => {
                         const done = resolveDemo(result);
@@ -845,6 +911,7 @@ function App() {
                       }}>Fill demo answers</button>
                     )}
                   </div>
+                  <p className="muted" role="status">{rewrites.request === result.original_text ? rewrites.note : ''}</p>
                   <div className="question-list">
                     {questions.map((question, index) => (
                       <article className="question-card" key={question.key}>
@@ -868,6 +935,15 @@ function App() {
                         </div>
                         <label className="sr-only" htmlFor={`question-${question.key}`}>Edit question</label>
                         <input id={`question-${question.key}`} className="question-input" placeholder="Type your question" value={question.text} onChange={(event) => editQuestion(question.key, event.target.value)} />
+                        {rewrites.request === result.original_text && rewrites.byKey[question.key] && (
+                          <QuestionRewrite
+                            value={rewrites.byKey[question.key]}
+                            current={question.text}
+                            onUse={(text) => { editQuestion(question.key, text); setRewrite(question.key, { ...rewrites.byKey[question.key], accepted: true }); }}
+                            onEdit={() => document.getElementById(`question-${question.key}`)?.focus()}
+                            onDismiss={() => setRewrite(question.key, null)}
+                          />
+                        )}
                         {question.why && <p><strong>Why it matters:</strong> {question.why}</p>}
                         {question.suggested_default && <p><strong>Suggested default</strong> <span className="not-a-fact">(a suggestion, not a fact)</span>: {question.suggested_default}</p>}
                         <form className="note-confirm-row question-confirm" onSubmit={(event) => { event.preventDefault(); confirmQuestion(question); }}>
@@ -897,7 +973,7 @@ function App() {
                 </section>
             <section className="card answer-card" ref={replySectionRef}>
               <div className="answer-heading">
-                <div><h2>Answer-back loop</h2><p className="muted">Paste the client’s reply. Answers are matched to open questions, checked again, and added with the reply as the source.</p></div>
+                <div><h2>Answer-back loop</h2><p className="muted">Paste the client’s reply. Answers are matched to open questions, checked again, and added with the reply as the source. AI matches wait as drafts for you to review.</p></div>
               </div>
               <label className="sr-only" htmlFor="client-reply">Client reply</label>
               <textarea id="client-reply" className="reply-input" value={replyText} onChange={(event) => setReplyText(event.target.value)} placeholder="Paste the client's response here…" />
@@ -910,13 +986,21 @@ function App() {
                 <span className="character-count">{answersFromReply(replyText).length} / 3000</span>
               </div>
 
+              <ReplySuggestions
+                note={aiReply && aiReply.request === result.original_text ? aiReply.note : ''}
+                drafts={liveDrafts}
+                onAccept={(draft) => recordDraft(draft)}
+                onRecord={(draft, answer, polarity) => recordDraft(draft, { answer, polarity })}
+                onDismiss={dropDraft}
+              />
+
               {replyResult && (
                 <div className="before-after">
                   <h3>Before and after</h3>
                   <p className="muted">Clear: {replyResult.before_score.confirmed} of {replyResult.before_score.total} → {replyResult.after_score.confirmed} of {replyResult.after_score.total}. Undecided: {replyResult.before_score.undecided} → {replyResult.after_score.undecided}.</p>
                   <div className="table-scroll"><table>
                     <thead><tr><th>Item (old → new value)</th><th>Before</th><th>After</th></tr></thead>
-                    <tbody>{replyResult.changes.length ? replyResult.changes.map((change) => <tr key={`${change.item_id}-${change.label}`}><td>{change.label}<br /><small>{change.previous_value ?? '—'} → {change.new_value ?? '—'}</small></td><td>{change.before}</td><td>{change.after}</td></tr>) : <tr><td colSpan={3}>No open question matched this reply.</td></tr>}</tbody>
+                    <tbody>{replyResult.changes.length ? replyResult.changes.map((change) => <tr key={`${change.item_id}-${change.label}`}><td>{change.label}<br /><small>{change.previous_value ?? '—'} → {change.new_value ?? '—'}</small></td><td>{change.before}</td><td>{change.after}</td></tr>) : <tr><td colSpan={3}>{liveDrafts.length ? 'The rules matched nothing. Review the AI drafts above.' : 'No open question matched this reply.'}</td></tr>}</tbody>
                   </table></div>
                 </div>
               )}

@@ -158,6 +158,16 @@ Request body:
 
 Request body contains `original_text`, `project_type`, the current edited `items` array and `reply_text`. It returns updated items/questions, before/after scores and a list of changed or merged items.
 
+The rules run first. If questions are still open and an LLM key is set, one model call proposes further matches for English, Hindi or Hinglish replies. The server keeps a match only if the question id is open and the quote appears in `reply_text` (whitespace-normalised, never cutting a word or number). Matches are returned in `ai_suggestions` and change no item until a person accepts or edits them; negated or unsure quotes cannot be accepted as they stand. An exact quote does not prove that it answers the question, which is why review is required.
+
+`ai_status` is `used`, `failed` or `skipped` (no open questions). `ai_error` is `no_key`, `http_<status>`, `timeout`, `network` or `bad_format`; the rules result is always returned.
+
+### `POST /api/questions/rewrite`
+
+Request body: `request_text` and `questions` (up to 40 `{key, text}` pairs). One model call, only when the user clicks **Rewrite with AI**. Returns `status`, `error`, `rewrites` keyed by question id and `rejected`.
+
+A rewrite is rejected if it adds a number, date, price, link, known feature or capitalised name found in neither the original question nor the request, or if it loses a number or quoted phrase. The check is word-based: an unlisted lower-case feature name or a change of meaning can pass, so each rewrite waits for a person to accept it. The original stays available from a toggle.
+
 ## Confirmation policy
 
 - A quote must be present in the request (or client reply) after whitespace normalization to pass the evidence gate.
