@@ -581,3 +581,83 @@ p, li { text-wrap: pretty; }
 .split .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .14em; margin-bottom: -.14em; }
 .split .w > span { display: inline-block; }
 @media print { [data-reveal="pending"] { opacity: 1; } }
+
+/* Compact navigation: keep every action visible without allowing labels to wrap. */
+@media (max-width: 760px) {
+  .top-nav {
+    flex-wrap: nowrap;
+    gap: clamp(6px, 1.6vw, 12px);
+    min-height: 58px;
+    padding: 8px clamp(12px, 3.5vw, 17px);
+  }
+
+  .top-nav .wordmark {
+    flex: 0 0 auto;
+    font-size: clamp(18px, 4.6vw, 22px);
+    white-space: nowrap;
+  }
+
+  .top-nav .nav-right {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: clamp(3px, 1.5vw, 8px);
+    min-width: 0;
+  }
+
+  .top-nav .nav-link {
+    display: inline-flex;
+    flex: 0 1 auto;
+    justify-content: center;
+    min-width: 0;
+    min-height: 40px;
+    padding-inline: clamp(2px, .8vw, 6px);
+    font-size: clamp(11px, 2.7vw, 13px);
+    white-space: nowrap;
+  }
+
+  .top-nav .utility-button {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 5px clamp(8px, 2vw, 12px);
+    font-size: clamp(12px, 2.7vw, 13px);
+    white-space: nowrap;
+  }
+}
+
+/* A second row gives the three nav actions room on very narrow phones. */
+@media (max-width: 420px) {
+  .top-nav {
+    flex-wrap: wrap;
+    align-content: center;
+    min-height: 100px;
+    row-gap: 4px;
+  }
+
+  .top-nav .nav-right {
+    flex: 1 0 100%;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .top-nav .nav-link {
+    flex: 1 1 0;
+    min-height: 40px;
+    padding: 6px 8px;
+    border: 1px solid var(--hairline);
+    background: var(--surface-raised);
+  }
+
+  .top-nav .utility-button {
+    min-height: 40px;
+    padding-inline: 12px;
+  }
+
+  .hero {
+    top: 100px;
+    min-height: calc(100vh - 100px);
+    min-height: calc(100svh - 100px);
+  }
+}
