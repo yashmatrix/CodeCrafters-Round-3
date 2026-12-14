@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { smoothProgress } from '../lib/scrollProgress';
 import SplitWords from './SplitWords';
+import ScrollCue from './ScrollCue';
 import circuitTop from '../assets/how-circuit-top.png';
 import circuitLeft from '../assets/how-circuit-left.png';
 import circuitRight from '../assets/how-circuit-right.png';
@@ -47,6 +48,7 @@ export default function HowItWorks() {
             <p>{text}</p>
           </article>
         ))}
+        <ScrollCue hideAt={0.82} to={() => ref.current?.nextElementSibling as HTMLElement | null} />
       </div>
     </div>
   );
