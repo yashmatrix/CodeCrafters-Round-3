@@ -33,6 +33,7 @@ interface FeatureSection {
   icon: LucideIcon;
   groups: FeatureGroup[];
   note?: string;
+  wide?: boolean;
 }
 
 const SECTIONS: FeatureSection[] = [
