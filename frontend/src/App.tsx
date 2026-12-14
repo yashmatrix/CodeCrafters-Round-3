@@ -22,6 +22,7 @@ import ScrollCue from './components/ScrollCue';
 import SplitWords from './components/SplitWords';
 import CountUp from './components/CountUp';
 import EvidenceGuide, { SiteFooter } from './components/EvidenceGuide';
+import FeatureDialog from './components/FeatureDialog';
 import StageNav, { type NextStep, type Stage, type StageEntry } from './components/StageNav';
 import type {
   AnalyzeResponse,
@@ -200,6 +201,7 @@ function App() {
   const [pendingDelete, setPendingDelete] = useState<ClientQuestion | null>(null);
   const [outputView, setOutputView] = useState<OutputView>('form');
   const [showProposal, setShowProposal] = useState(false);
+  const [showFeatures, setShowFeatures] = useState(false);
   const [rewrites, setRewrites] = useState<{ request: string; note: string; byKey: Record<string, Rewrite> }>({ request: '', note: '', byKey: {} });
   const [rewriting, setRewriting] = useState(false);
   const replySectionRef = useRef<HTMLDivElement | null>(null);
@@ -739,6 +741,7 @@ function App() {
         <a className="wordmark" href="#top" aria-label="BriefReady home">BriefReady</a>
         <div className="nav-right">
           <a className="nav-link" href="#how">How it works</a>
+          <button className="nav-link feature-nav-button" type="button" aria-haspopup="dialog" aria-controls="feature-dialog" onClick={() => setShowFeatures(true)}>All Features</button>
           <a className="utility-button" href="#app">Try it</a>
         </div>
       </nav>
@@ -1085,6 +1088,7 @@ function App() {
       </main>
 
       <SiteFooter />
+      {showFeatures && <FeatureDialog onClose={() => setShowFeatures(false)} />}
     </div>
   );
 }
