@@ -276,12 +276,29 @@ export default function FeatureDialog({ onClose }: Props) {
       </div>
 
       <div className="feature-dialog__body">
-        <div className="feature-dialog__summary">
-          <span>THE WORKFLOW</span>
-          <p>Seven connected steps, from the first client message to a proposal you can review and share.</p>
-        </div>
+        <aside className="feature-dialog__index">
+          <p className="feature-dialog__index-label">IN THIS GUIDE</p>
+          <nav aria-label="Feature guide sections">
+            <ol>
+              {SECTIONS.map((section) => (
+                <li key={section.number}>
+                  <a href={`#feature-title-${section.number}`}>
+                    <span>{section.number}</span>
+                    <span>{section.title}</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        </aside>
 
-        <div className="feature-dialog__grid">
+        <div className="feature-dialog__main">
+          <div className="feature-dialog__summary">
+            <span>THE WORKFLOW</span>
+            <p>Seven connected steps, from the first client message to a proposal you can review and share.</p>
+          </div>
+
+          <div className="feature-dialog__grid">
           {SECTIONS.map((section) => {
             const Icon = section.icon;
             return (
@@ -321,9 +338,10 @@ export default function FeatureDialog({ onClose }: Props) {
           })}
         </div>
 
-        <div className="feature-dialog__footer">
-          <span><ShieldCheck size={15} strokeWidth={1.8} aria-hidden="true" /> Evidence first. Human review where it matters.</span>
-          <span>BRIEFREADY / 07 STEPS</span>
+          <div className="feature-dialog__footer">
+            <span><ShieldCheck size={15} strokeWidth={1.8} aria-hidden="true" /> Evidence first. Human review where it matters.</span>
+            <span>BRIEFREADY / 07 STEPS</span>
+          </div>
         </div>
       </div>
     </dialog>
