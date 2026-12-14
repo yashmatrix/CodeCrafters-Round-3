@@ -54,7 +54,7 @@
 .review-scope { --primary: #0075de; --primary-active: #005bab; --primary-subtle: rgba(0,117,222,.18); --on-primary: #fff; }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 84px; font-size: 100%; }
+html { scroll-behavior: smooth; scroll-padding-top: 96px; font-size: 100%; }
 body { margin: 0; min-width: 320px; background: var(--canvas-soft); color: var(--charcoal); font-size: 1.0625rem; line-height: 1.5; }
 button, input, textarea, select { font: inherit; }
 button, a, select { -webkit-tap-highlight-color: transparent; }

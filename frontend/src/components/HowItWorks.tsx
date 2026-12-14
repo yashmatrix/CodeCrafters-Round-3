@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { smoothProgress } from '../lib/scrollProgress';
+import circuitTop from '../assets/how-circuit-top.png';
+import circuitLeft from '../assets/how-circuit-left.png';
+import circuitRight from '../assets/how-circuit-right.png';
 
 const CARDS = [
   ['Evidence-gated', 'Every Confirmed or Unclear point quotes the request. The server checks that the quote exists.'],
@@ -28,6 +31,11 @@ export default function HowItWorks() {
   return (
     <div className="how-track" ref={ref}>
       <div className="how-stage">
+        <div className="how-bg" aria-hidden="true">
+          <img className="how-bg-top" src={circuitTop} alt="" decoding="async" />
+          <img className="how-bg-left" src={circuitLeft} alt="" decoding="async" />
+          <img className="how-bg-right" src={circuitRight} alt="" decoding="async" />
+        </div>
         <h2>Every point has to earn its label</h2>
         {CARDS.map(([title, text]) => (
           <article className="how-card" key={title}>
