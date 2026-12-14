@@ -56,3 +56,18 @@ export function draftProposal(items: EvidenceItem[], lang: 'en' | 'hi') {
     body: JSON.stringify({ items, lang }),
   });
 }
+
+export interface VagueOptionsResponse {
+  status: 'used' | 'failed' | 'rejected' | 'skipped';
+  error: string | null;
+  item_id: string;
+  options: string[];
+  dropped: number;
+}
+
+export function suggestVagueOptions(requestText: string, item: EvidenceItem) {
+  return request<VagueOptionsResponse>('/api/vague/options', {
+    method: 'POST',
+    body: JSON.stringify({ request_text: requestText, item }),
+  });
+}

@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Check, ChevronRight, ListPlus, Plus, ShieldAlert, SquarePen, Trash, X } from 'lucide-react';
 import type { EvidenceItem, Status } from '../types';
 import Select from './Select';
+import VagueOptions from './VagueOptions';
+import type { VagueOptionsState } from '../lib/useVagueOptions';
 import { statusIcon, statusTone } from './statusMeta';
 
 export type NewRequirement = {
@@ -24,6 +26,8 @@ interface Props {
   onAcceptReading: (item: EvidenceItem) => void;
   onUseConflictValue: (item: EvidenceItem) => void;
   onConfirmWithNote: (item: EvidenceItem) => void;
+  vagueOptions: VagueOptionsState;
+  onEditQuestion: (key: string, text: string) => void;
 }
 
 const GROUPS: { status: Status; title: string }[] = [
@@ -96,7 +100,7 @@ function AddRequirementForm({ onAdd, onCancel }: { onAdd: Props['onAdd']; onCanc
 }
 
 function RequirementRow({
-  item, expanded, noteDraft, onToggle, onNoteDraftChange, onSaveEdit, onDelete, onAcceptReading, onUseConflictValue, onConfirmWithNote,
+  item, expanded, noteDraft, onToggle, onNoteDraftChange, onSaveEdit, onDelete, onAcceptReading, onUseConflictValue, onConfirmWithNote, vagueOptions, onEditQuestion,
 }: {
   item: EvidenceItem;
   expanded: boolean;
@@ -108,6 +112,8 @@ function RequirementRow({
   onAcceptReading: Props['onAcceptReading'];
   onUseConflictValue: Props['onUseConflictValue'];
   onConfirmWithNote: Props['onConfirmWithNote'];
+  vagueOptions: VagueOptionsState;
+  onEditQuestion: Props['onEditQuestion'];
 }) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -215,6 +221,7 @@ function RequirementRow({
               ))}
             </ul>
           )}
+          {open && item.kind === 'vague' && <VagueOptions item={item} ai={vagueOptions} onAddToQuestion={onEditQuestion} />}
           {open && (
             <div className="item-actions">
               {item.suggested_reading && <button className="mini-action primary-mini" type="button" onClick={() => onAcceptReading(item)}>Accept reading: {item.suggested_reading}</button>}
@@ -237,7 +244,7 @@ function RequirementRow({
 }
 
 export default function RequirementsReview({
-  items, noteDrafts, focus, onNoteDraftChange, onSaveEdit, onDelete, onAdd, onAcceptReading, onUseConflictValue, onConfirmWithNote,
+  items, noteDrafts, focus, onNoteDraftChange, onSaveEdit, onDelete, onAdd, onAcceptReading, onUseConflictValue, onConfirmWithNote, vagueOptions, onEditQuestion,
 }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -306,6 +313,8 @@ export default function RequirementsReview({
                 onAcceptReading={onAcceptReading}
                 onUseConflictValue={onUseConflictValue}
                 onConfirmWithNote={onConfirmWithNote}
+                vagueOptions={vagueOptions}
+                onEditQuestion={onEditQuestion}
               />
             ))}
           </div>

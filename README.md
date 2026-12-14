@@ -174,6 +174,12 @@ Request body: the current `items` and `lang` (`en` or `hi`). The server builds t
 
 The whole draft is rejected if it adds a number, date, price, link, feature, commitment word or capitalised name that is not in the input. Bullets citing an unknown item id are dropped. The draft enters the proposal only after **Accept**, can be edited, and is dropped if the confirmed items or language change. The check is word-based, so the sender still has to read it.
 
+### `POST /api/vague/options`
+
+Request body: `request_text` and one vague `item`. One model call, only when the user clicks **Suggest meanings** on a vague requirement. Returns `status` (`used`, `failed`, `rejected`, `skipped`), `error`, `item_id`, 2–4 `options` and `dropped`.
+
+The server calls the model only for an unconfirmed vague item whose quote is in the request. It drops options that add a number, date, price, link, known feature or capitalised name, or that read like instructions. The check is word-based, so a person reviews every option. **Accept** adds the choices to the client question; the item stays Unclear.
+
 ## Confirmation policy
 
 - A quote must be present in the request (or client reply) after whitespace normalization to pass the evidence gate.

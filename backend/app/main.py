@@ -13,7 +13,8 @@ from .ai_merge import merge_ai_proposals
 from pydantic import BaseModel, Field
 
 from .llm import call_json, decompose_with_llm, extract_with_llm, llm_configured
-from .reply_ai import REPLY_PROMPT, build_suggestions, reply_payload, validate_matches
+from .reply_ai import REPLY_PROMPT, build_suggestions, find_quote, reply_payload, validate_matches
+from .options_ai import OPTIONS_PROMPT, validate_options
 from .proposal_ai import PROPOSAL_PROMPT, confirmed_items, validate_draft
 from .rewrite_ai import REWRITE_PROMPT, validate_rewrites
 from .rules import (
@@ -31,6 +32,9 @@ from .schemas import (
     ReplyResponse,
     RewriteRequest,
     RewriteResponse,
+    Status,
+    VagueOptionsRequest,
+    VagueOptionsResponse,
 )
 
 logger = logging.getLogger("briefready")
@@ -207,3 +211,22 @@ async def proposal_draft(request: ProposalDraftRequest) -> ProposalDraftResponse
     if "rejected" in result.data:
         return ProposalDraftResponse(status="rejected", error=result.data["rejected"])
     return ProposalDraftResponse(status="used", draft=result.data["draft"])
+
+
+@app.post("/api/vague/options", response_model=VagueOptionsResponse)
+async def vague_options(request: VagueOptionsRequest) -> VagueOptionsResponse:
+    item = request.item
+    if item.kind != "vague" or item.status == Status.confirmed:
+        return VagueOptionsResponse(status="skipped", error="not_vague", item_id=item.id)
+    if not item.quote or find_quote(request.request_text, item.quote) is None:
+        return VagueOptionsResponse(status="skipped", error="bad_quote", item_id=item.id)
+    result = await call_json(
+        OPTIONS_PROMPT,
+        {"client_request_as_data": request.request_text, "vague_item": {"id": item.id, "word": item.quote}},
+        lambda parsed: validate_options(parsed, item.id, request.request_text),
+    )
+    if result.error:
+        return VagueOptionsResponse(status="failed", error=result.error, item_id=item.id)
+    if "rejected" in result.data:
+        return VagueOptionsResponse(status="rejected", error=result.data["rejected"], item_id=item.id)
+    return VagueOptionsResponse(status="used", item_id=item.id, **result.data)

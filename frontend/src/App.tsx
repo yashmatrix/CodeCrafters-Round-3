@@ -10,6 +10,7 @@ import Select from './components/Select';
 import ProposalPanel from './components/ProposalPanel';
 import { resolveDemo } from './lib/demo';
 import { useBrief } from './lib/useBrief';
+import { useVagueOptions } from './lib/useVagueOptions';
 import MessageDialog, { type Channel } from './components/MessageDialog';
 import { analyzeRequest, applyReply, rewriteQuestions } from './lib/api';
 import QuestionRewrite, { type Rewrite } from './components/QuestionRewrite';
@@ -209,6 +210,7 @@ function App() {
     window.addEventListener('resize', check);
     return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check); };
   }, []);
+  const vagueOptions = useVagueOptions(result?.original_text ?? '');
   const brief = useBrief(result, [...(result?.questions ?? []).filter((q) => !deletedKeys.includes(q.key)), ...customQuestions].filter((q) => q.text.trim()), briefDraft, setBriefDraft);
 
   const questions = [
@@ -884,6 +886,8 @@ function App() {
                   onAcceptReading={acceptSuggestedReading}
                   onUseConflictValue={useConflictValue}
                   onConfirmWithNote={confirmWithNote}
+                  vagueOptions={vagueOptions}
+                  onEditQuestion={editQuestion}
                 />
               </section>
               </div>

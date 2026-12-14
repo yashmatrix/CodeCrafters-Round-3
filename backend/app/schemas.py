@@ -176,3 +176,17 @@ class ProposalDraftResponse(BaseModel):
     status: Literal["used", "failed", "rejected", "skipped"]
     error: str | None = None
     draft: ProposalDraft | None = None
+
+
+class VagueOptionsRequest(BaseModel):
+    request_text: str = Field(min_length=1, max_length=4000)
+    item: EvidenceItem
+
+
+class VagueOptionsResponse(BaseModel):
+    """Choices to put to the client. Nothing here changes an item."""
+    status: Literal["used", "failed", "rejected", "skipped"]
+    error: str | None = None
+    item_id: str
+    options: list[str] = Field(default_factory=list)
+    dropped: int = 0
