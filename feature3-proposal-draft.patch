@@ -1,0 +1,542 @@
+diff --git a/README.md b/README.md
+index e4b4e97..68ba32e 100644
+--- a/README.md
++++ b/README.md
+@@ -168,6 +168,12 @@ Request body: `request_text` and `questions` (up to 40 `{key, text}` pairs). One
+ 
+ A rewrite is rejected if it adds a number, date, price, link, known feature or capitalised name found in neither the original question nor the request, or if it loses a number or quoted phrase. The check is word-based: an unlisted lower-case feature name or a change of meaning can pass, so each rewrite waits for a person to accept it. The original stays available from a toggle.
+ 
++### `POST /api/proposal/draft`
++
++Request body: the current `items` and `lang` (`en` or `hi`). The server builds the model input from Confirmed items only, without budget items. Returns `status` (`used`, `failed`, `rejected`, `skipped`), `error` and `draft` (`summary`, `assumptions`, `exclusions`).
++
++The whole draft is rejected if it adds a number, date, price, link, feature, commitment word or capitalised name that is not in the input. Bullets citing an unknown item id are dropped. The draft enters the proposal only after **Accept**, can be edited, and is dropped if the confirmed items or language change. The check is word-based, so the sender still has to read it.
++
+ ## Confirmation policy
+ 
+ - A quote must be present in the request (or client reply) after whitespace normalization to pass the evidence gate.
+diff --git a/backend/app/main.py b/backend/app/main.py
+index 15195c3..efc7ae2 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
+ 
+ from .llm import call_json, decompose_with_llm, extract_with_llm, llm_configured
+ from .reply_ai import REPLY_PROMPT, build_suggestions, reply_payload, validate_matches
++from .proposal_ai import PROPOSAL_PROMPT, confirmed_items, validate_draft
+ from .rewrite_ai import REWRITE_PROMPT, validate_rewrites
+ from .rules import (
+     analyse_request,
+@@ -24,6 +25,8 @@ from .rules import (
+ from .schemas import (
+     AnalyzeRequest,
+     AnalyzeResponse,
++    ProposalDraftRequest,
++    ProposalDraftResponse,
+     ReplyRequest,
+     ReplyResponse,
+     RewriteRequest,
+@@ -187,3 +190,20 @@ async def rewrite_questions(request: RewriteRequest) -> RewriteResponse:
+         return RewriteResponse(status="failed", error=result.error)
+     rewrites, rejected = result.data
+     return RewriteResponse(status="used", rewrites=rewrites, rejected=rejected)
++
++
++@app.post("/api/proposal/draft", response_model=ProposalDraftResponse)
++async def proposal_draft(request: ProposalDraftRequest) -> ProposalDraftResponse:
++    items = confirmed_items(request.items)
++    if not items:
++        return ProposalDraftResponse(status="skipped", error="no_confirmed_items")
++    result = await call_json(
++        PROPOSAL_PROMPT,
++        {"language": "Hinglish (Latin script)" if request.lang == "hi" else "English", "confirmed_items_as_data": items},
++        lambda parsed: validate_draft(parsed, items),
++    )
++    if result.error:
++        return ProposalDraftResponse(status="failed", error=result.error)
++    if "rejected" in result.data:
++        return ProposalDraftResponse(status="rejected", error=result.data["rejected"])
++    return ProposalDraftResponse(status="used", draft=result.data["draft"])
+diff --git a/backend/app/proposal_ai.py b/backend/app/proposal_ai.py
+new file mode 100644
+index 0000000..0865ae1
+--- /dev/null
++++ b/backend/app/proposal_ai.py
+@@ -0,0 +1,106 @@
++"""AI proposal wording, drafted from Confirmed items only and rejected if it adds a fact."""
++from __future__ import annotations
++
++import re
++from typing import Any
++
++from .llm import security_rule
++from .rewrite_ai import DATE_WORDS, LINK, NUMBER_WORDS, PRICE_WORDS, _digits, _found, _names
++from .rules import DATE_RE, FEATURE_SPECS, TOP_SPECS
++from .schemas import EvidenceItem, Polarity, Status
++
++PROPOSAL_PROMPT = (
++    "You draft short, plain wording for a proposal that a freelancer will review and send to a client.\n\n"
++    + security_rule("list of confirmed items, including every label, quote and note,")
++    + """
++
++RULES
++1. Use only the items given. Do not add features, services, numbers, dates, prices, tools or company names.
++2. summary: 2 to 4 sentences on what will be delivered. Do not mention excluded items there.
++3. assumptions: up to 5 short sentences, each following directly from one item. Give that item's id.
++4. exclusions: one short sentence per item marked excluded, with its id. None if nothing is excluded.
++5. Write in the requested language. Do not capitalise words mid-sentence unless an item does.
++
++OUTPUT: return ONLY a JSON object:
++{"summary":"...","assumptions":[{"item_id":"item-001","text":"..."}],"exclusions":[{"item_id":"item-002","text":"..."}]}"""
++)
++
++# Words that would promise something the client never confirmed.
++COMMITMENTS = re.compile(
++    r"\b(?:hosting|domain|seo|analytics|maintenance|support|warranty|training|free|unlimited|guarantee[ds]?)\b", re.I)
++UNIT_PAIR = re.compile(
++    r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)[\s-]*(page|screen|product|round|revision|day|week|month|year|hour)s?\b", re.I)
++
++
++def confirmed_items(items: list[EvidenceItem]) -> list[dict[str, str]]:
++    """The whole model input. Budget items stay out so the draft cannot talk about money."""
++    return [
++        {
++            "id": item.id,
++            "label": item.label,
++            # Same fallback as the proposal's "Confirmed details": the note only when there is no quote.
++            "words": item.quote or item.team_note or "",
++            "scope": "excluded" if item.polarity == Polarity.excluded else "included",
++        }
++        for item in items
++        if item.status == Status.confirmed and item.key != "budget"
++    ]
++
++
++def _squash(text: str) -> str:
++    return " ".join(text.casefold().split())
++
++
++def _pairs(text: str) -> set[tuple[str, str]]:
++    return {(number.casefold(), unit.casefold()) for number, unit in UNIT_PAIR.findall(text)}
++
++
++def added_fact(draft: str, source: str) -> str | None:
++    """Why the draft must be rejected, or None."""
++    if LINK.search(draft):
++        return "link"
++    if _digits(draft) - _digits(source) or _found(NUMBER_WORDS, draft) - _found(NUMBER_WORDS, source):
++        return "new_number"
++    if _pairs(draft) - _pairs(source):
++        return "new_number"
++    plain = _squash(source)
++    if any(not re.search(rf"(?<!\w){re.escape(_squash(m.group(0)))}(?!\w)", plain) for m in DATE_RE.finditer(draft)) or _found(DATE_WORDS, draft) - _found(DATE_WORDS, source):
++        return "new_date"
++    if _found(PRICE_WORDS, draft) - _found(PRICE_WORDS, source):
++        return "new_price"
++    if _found(COMMITMENTS, draft) - _found(COMMITMENTS, source):
++        return "new_feature"
++    if any(spec.regex.search(draft) and not spec.regex.search(source) for spec in (*FEATURE_SPECS, *TOP_SPECS)):
++        return "new_feature"
++    if _names(draft) - set(re.findall(r"[a-z0-9+-]+", source.casefold())) - {"client"}:
++        return "new_name"
++    return None
++
++
++def validate_draft(parsed: Any, items: list[dict[str, str]]) -> dict[str, Any]:
++    """Return {"draft": ...} or {"rejected": reason}. Raises ValueError on a wrong shape."""
++    if not isinstance(parsed, dict) or not isinstance(parsed.get("summary"), str) \
++            or not all(isinstance(parsed.get(k, []), list) for k in ("assumptions", "exclusions")):
++        raise ValueError("wrong draft shape")
++    ids = {item["id"] for item in items}
++    excluded = {item["id"] for item in items if item["scope"] == "excluded"}
++
++    def bullets(name: str, allowed: set[str]) -> list[str]:
++        return [
++            " ".join(raw["text"].split())
++            for raw in parsed.get(name, [])
++            if isinstance(raw, dict) and isinstance(raw.get("text"), str) and raw["text"].strip()
++            and isinstance(raw.get("item_id"), str) and raw["item_id"] in allowed
++        ][:6]
++
++    draft = {
++        "summary": " ".join(parsed["summary"].split()),
++        "assumptions": bullets("assumptions", ids),
++        "exclusions": bullets("exclusions", excluded),
++    }
++    lines = [draft["summary"], *draft["assumptions"], *draft["exclusions"]]
++    if not draft["summary"] or len(draft["summary"]) > 900 or any(len(line) > 300 for line in lines[1:]):
++        return {"rejected": "length"}
++    source = "\n".join(f"{item['label']}\n{item['words']}" for item in items)
++    reason = added_fact("\n".join(lines), source)
++    return {"rejected": reason} if reason else {"draft": draft}
+diff --git a/backend/app/schemas.py b/backend/app/schemas.py
+index e8a0170..60c1704 100644
+--- a/backend/app/schemas.py
++++ b/backend/app/schemas.py
+@@ -159,3 +159,20 @@ class RewriteResponse(BaseModel):
+     error: str | None = None
+     rewrites: dict[str, str] = Field(default_factory=dict)
+     rejected: int = 0
++
++
++class ProposalDraftRequest(BaseModel):
++    items: list[EvidenceItem] = Field(max_length=100)
++    lang: Literal["en", "hi"] = "en"
++
++
++class ProposalDraft(BaseModel):
++    summary: str
++    assumptions: list[str] = Field(default_factory=list)
++    exclusions: list[str] = Field(default_factory=list)
++
++
++class ProposalDraftResponse(BaseModel):
++    status: Literal["used", "failed", "rejected", "skipped"]
++    error: str | None = None
++    draft: ProposalDraft | None = None
+diff --git a/backend/tests/test_proposal_ai.py b/backend/tests/test_proposal_ai.py
+new file mode 100644
+index 0000000..a7cdb09
+--- /dev/null
++++ b/backend/tests/test_proposal_ai.py
+@@ -0,0 +1,72 @@
++import pytest
++from fastapi.testclient import TestClient
++
++from app import main as m
++from app.llm import JsonResult
++from app.proposal_ai import confirmed_items, validate_draft
++from app.rules import analyse_request
++from app.schemas import ProjectType
++
++client = TestClient(m.app)
++ITEMS = [
++    {"id": "item-001", "label": "Online store", "words": "online store", "scope": "included"},
++    {"id": "item-002", "label": "Pages: 5 pages", "words": "5 pages by 15 December", "scope": "included"},
++    {"id": "item-003", "label": "Payment gateway", "words": "no payment gateway", "scope": "excluded"},
++]
++
++
++def draft(summary="We will build your online store with 5 pages by 15 December.", assumptions=(), exclusions=()):
++    return {"summary": summary, "assumptions": [{"item_id": i, "text": t} for i, t in assumptions],
++            "exclusions": [{"item_id": i, "text": t} for i, t in exclusions]}
++
++
++def test_accepts_faithful_draft():
++    result = validate_draft(draft(assumptions=[("item-002", "The site has 5 pages.")],
++                                  exclusions=[("item-003", "A payment gateway is not included.")]), ITEMS)
++    assert result["draft"]["exclusions"] == ["A payment gateway is not included."]
++
++
++@pytest.mark.parametrize("summary,reason", [
++    ("We will build 8 pages.", "new_number"),
++    ("We will run 5 rounds.", "new_number"),
++    ("We will launch on 5 December.", "new_date"),
++    ("We will launch next week.", "new_date"),
++    ("The store costs ₹5.", "new_price"),
++    ("We include free hosting.", "new_feature"),
++    ("We will add a blog.", "new_feature"),
++    ("We will connect Shopify.", "new_name"),
++    ("Details at www.evil.test today.", "link"),
++])
++def test_rejects_added_facts(summary, reason):
++    assert validate_draft(draft(summary), ITEMS) == {"rejected": reason}
++
++
++def test_an_invented_fact_in_a_bullet_rejects_everything():
++    assert validate_draft(draft(assumptions=[("item-001", "Delivery takes 3 weeks.")]), ITEMS) == {"rejected": "new_number"}
++
++
++def test_drops_bullets_with_wrong_ids():
++    result = validate_draft(draft(assumptions=[("item-999", "Anything.")], exclusions=[("item-001", "No store.")]), ITEMS)
++    assert result["draft"]["assumptions"] == [] and result["draft"]["exclusions"] == []
++
++
++def test_wrong_shape_raises():
++    with pytest.raises(ValueError):
++        validate_draft({"summary": 1}, ITEMS)
++
++
++def test_only_confirmed_items_reach_the_model(monkeypatch):
++    _, items, _ = analyse_request("Build an online store. Maybe a blog. Budget ₹40,000.", ProjectType.website)
++    sent = []
++
++    async def fake(system, payload, validator):
++        sent.append(payload)
++        return JsonResult(error="http_429")
++
++    monkeypatch.setattr(m, "call_json", fake)
++    response = client.post("/api/proposal/draft", json={"items": [i.model_dump(mode="json") for i in items]}).json()
++    assert response["status"] == "failed" and response["error"] == "http_429"
++    words = str(sent[0]["confirmed_items_as_data"])
++    assert "online store" in words and "blog" not in words.lower() and "40,000" not in words
++    assert confirmed_items([]) == []
++    assert client.post("/api/proposal/draft", json={"items": []}).json()["status"] == "skipped"
+diff --git a/frontend/src/components/ProposalAiDraft.tsx b/frontend/src/components/ProposalAiDraft.tsx
+new file mode 100644
+index 0000000..3b55b92
+--- /dev/null
++++ b/frontend/src/components/ProposalAiDraft.tsx
+@@ -0,0 +1,75 @@
++import { useState } from 'react';
++import type { EvidenceItem } from '../types';
++import { draftProposal } from '../lib/api';
++import { draftKey, draftNote, toLines, type StoredDraft } from '../lib/aiDraft';
++import type { Lang } from '../lib/proposalDoc';
++import './replySuggestions.css';
++
++interface Props {
++  items: EvidenceItem[];
++  lang: Lang;
++  value: StoredDraft | null;
++  stale: boolean;
++  onChange: (next: StoredDraft | null) => void;
++}
++
++export default function ProposalAiDraft({ items, lang, value, stale, onChange }: Props) {
++  const [busy, setBusy] = useState(false);
++  const [note, setNote] = useState('');
++  const [edit, setEdit] = useState<{ summary: string; assumptions: string; exclusions: string } | null>(null);
++
++  async function generate() {
++    setBusy(true);
++    setNote('');
++    setEdit(null);
++    const key = draftKey(items, lang);
++    try {
++      const response = await draftProposal(items, lang);
++      setNote(draftNote(response.error));
++      if (response.draft) onChange({ key, accepted: false, draft: response.draft });
++    } catch (caught) {
++      setNote(caught instanceof Error ? caught.message : 'Could not draft the text.');
++    } finally {
++      setBusy(false);
++    }
++  }
++
++  const save = () => {
++    if (!value || !edit || !edit.summary.trim()) return;
++    onChange({ ...value, draft: { summary: edit.summary.trim().replace(/\s+/g, ' '), assumptions: toLines(edit.assumptions), exclusions: toLines(edit.exclusions) } });
++    setEdit(null);
++  };
++
++  return (
++    <div className="p-card ai-drafts">
++      <h3>Client wording</h3>
++      <p className="muted">Drafts a scope summary, assumptions and exclusions from confirmed items.</p>
++      <button type="button" disabled={busy || !items.length} onClick={() => void generate()}>{busy ? 'Drafting…' : 'Draft with AI'}</button>
++      <p role="status">{busy ? 'Drafting…' : note || (stale ? 'Confirmed items or language changed, so the earlier draft was set aside.' : !items.length ? 'Confirm at least one item first.' : '')}</p>
++      {value && (
++        <>
++          <span className="ai-label">{value.accepted ? 'AI-written, added to the proposal below' : 'AI-written draft, not in the proposal yet'}</span>
++          {edit ? (
++            <>
++              <label>Scope summary<textarea rows={4} value={edit.summary} onChange={(e) => setEdit({ ...edit, summary: e.target.value })} /></label>
++              <label>Assumptions, one per line<textarea rows={4} value={edit.assumptions} onChange={(e) => setEdit({ ...edit, assumptions: e.target.value })} /></label>
++              <label>Exclusions, one per line<textarea rows={3} value={edit.exclusions} onChange={(e) => setEdit({ ...edit, exclusions: e.target.value })} /></label>
++              <button type="button" disabled={!edit.summary.trim()} onClick={save}>Save changes</button>
++              <button type="button" onClick={() => setEdit(null)}>Cancel</button>
++            </>
++          ) : (
++            <>
++              <p>{value.draft.summary}</p>
++              {([['Assumptions', value.draft.assumptions], ['Exclusions', value.draft.exclusions]] as const).map(([title, lines]) => lines.length > 0 && (
++                <div key={title}><p><strong>{title}</strong></p><ul className="p-list">{lines.map((line, index) => <li key={index}>{line}</li>)}</ul></div>
++              ))}
++              {!value.accepted && <button type="button" onClick={() => onChange({ ...value, accepted: true })}>Accept</button>}
++              <button type="button" onClick={() => setEdit({ summary: value.draft.summary, assumptions: value.draft.assumptions.join('\n'), exclusions: value.draft.exclusions.join('\n') })}>Edit</button>
++              <button type="button" onClick={() => onChange(null)}>{value.accepted ? 'Remove from proposal' : 'Dismiss'}</button>
++            </>
++          )}
++        </>
++      )}
++    </div>
++  );
++}
+diff --git a/frontend/src/components/ProposalPanel.tsx b/frontend/src/components/ProposalPanel.tsx
+index 9f46bc8..81d89ae 100644
+--- a/frontend/src/components/ProposalPanel.tsx
++++ b/frontend/src/components/ProposalPanel.tsx
+@@ -9,6 +9,8 @@ import { encodeShare, shareUrl, whatsappUrl } from '../lib/share';
+ import { decompose, type Suggestion } from '../lib/decompose';
+ import { mdToHtml, toHtml } from '../lib/markdown';
+ import History, { type Version } from './History';
++import ProposalAiDraft from './ProposalAiDraft';
++import { draftItems, liveDraft, type StoredDraft } from '../lib/aiDraft';
+ import './proposal.css';
+ 
+ const KEY = 'briefready.proposal.settings';
+@@ -41,6 +43,9 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
+   const [versions, setVersions] = useState<Version[]>(() => readStore<Version[]>('versions', text, []));
+   const [over, setOver] = useState<Record<string, { hours?: string; price?: string }>>(() => readStore('overrides', text, {}));
+ 
++  const [aiDraft, setAiDraft] = useState<StoredDraft | null>(() => readStore<StoredDraft | null>('aidraft', text, null));
++  const keepDraft = (next: StoredDraft | null) => { setAiDraft(next); writeStore('aidraft', text, next); };
++
+   const update = (v: Version[]) => { setVersions(v); if (!writeStore('versions', text, v)) setMessage('This browser could not save the version.'); };
+   const patchProject = (p: Partial<Project>) => { const next = { ...project, ...p }; setProject(next); writeStore('project', text, next); };
+   const edit = (id: string, field: 'hours' | 'price', value: string) => { const next = { ...over, [id]: { ...over[id], [field]: value } }; setOver(next); writeStore('overrides', text, next); };
+@@ -55,6 +60,8 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
+   const optional = modules.filter((m) => m.status === 'Optional');
+   const review = modules.filter((m) => m.status === 'Needs review' || m.status === 'Unconfirmed');
+   const questions = dedupeQuestions(result.questions);
++  const aiItems = draftItems(result.items, modules, project.status);
++  const ai = liveDraft(aiDraft, aiItems, project.lang);
+   const extraHours = (id: string): number[] => {
+     const ok = (ideas[id] ?? []).filter((x) => x.ok);
+     return ok.length ? (['min', 'likely', 'max'] as const).map((k) => ok.reduce((t, x) => t + x[k], 0)) : Array(3).fill(Math.max(0, +(manual[id] ?? 0)));
+@@ -117,6 +124,7 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
+   const today = new Date();
+   const nonProc = (id: string) => !id.startsWith('proc-');
+   const input: DocInput = {
++    ai: ai?.accepted ? ai.draft : null,
+     lang: project.lang, final, s: saved, p: project, tierName: final && tier !== 'Essential' ? tier : null, today, rate, lines: shown, lineSum,
+     contingency: { pct: cp, amount: cAmt, show: showC }, hours: hrs, exact, total, weeks: { build, review: +saved.review || 0, buffer, total: weeks },
+     payments: sched, start, end, details,
+@@ -295,6 +303,8 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
+         ))}
+       </fieldset>}
+ 
++      <ProposalAiDraft items={aiItems} lang={project.lang} value={ai} stale={!!aiDraft && !ai} onChange={keepDraft} />
++
+       <div className="p-card">
+         <div className="p-head">
+           <h3>{view === 'internal' ? 'Internal breakdown' : 'Client preview'}</h3>
+diff --git a/frontend/src/components/replySuggestions.css b/frontend/src/components/replySuggestions.css
+index 52ea135..07c8e50 100644
+--- a/frontend/src/components/replySuggestions.css
++++ b/frontend/src/components/replySuggestions.css
+@@ -9,3 +9,5 @@
+ .ai-edit label { display: grid; flex: 1 1 100%; gap: 4px; color: var(--text-muted); font-size: var(--fs-12); }
+ .ai-edit input:not([type="checkbox"]) { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--surface-subtle); color: var(--text); font-size: var(--fs-16); }
+ .ai-edit .ai-check { display: flex; align-items: center; min-height: 44px; gap: 8px; }
++.proposal .ai-drafts button { border-color: var(--line-strong); background: transparent; color: var(--text); font-size: var(--fs-14); }
++.proposal .ai-drafts textarea { padding: 12px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-14); }
+diff --git a/frontend/src/lib/aiDraft.test.ts b/frontend/src/lib/aiDraft.test.ts
+new file mode 100644
+index 0000000..ba51f7a
+--- /dev/null
++++ b/frontend/src/lib/aiDraft.test.ts
+@@ -0,0 +1,23 @@
++import { describe, expect, it } from 'vitest';
++import type { EvidenceItem } from '../types';
++import { draftItems, draftKey, draftNote, liveDraft } from './aiDraft';
++
++const item = (status: EvidenceItem['status'], quote: string) => ({ status, quote, label: quote, polarity: 'required', team_note: null }) as EvidenceItem;
++const items = [item('Confirmed', 'blog'), item('Unclear', 'chat'), item('Confirmed', 'gallery')];
++
++describe('AI proposal draft', () => {
++  it('sends confirmed items only, without ones the sender took out of scope', () => {
++    const modules = [{ id: 'blog', name: 'Blog', status: 'Excluded' as const, hours: [1, 2, 3] as [number, number, number], evidence: 'blog', tasks: [] }];
++    expect(draftItems(items, modules, { blog: 'Excluded' }).map((i) => i.quote)).toEqual(['gallery']);
++  });
++  it('drops a draft when the facts or language change', () => {
++    const stored = { key: draftKey(items, 'en'), accepted: true, draft: { summary: 's', assumptions: [], exclusions: [] } };
++    expect(liveDraft(stored, items, 'en')).toBe(stored);
++    expect(liveDraft(stored, items.slice(1), 'en')).toBeNull();
++    expect(liveDraft(stored, items, 'hi')).toBeNull();
++  });
++  it('names the failure', () => {
++    expect(draftNote('new_number')).toContain('discarded');
++    expect(draftNote('timeout')).toContain('timeout');
++  });
++});
+diff --git a/frontend/src/lib/aiDraft.ts b/frontend/src/lib/aiDraft.ts
+new file mode 100644
+index 0000000..5b3d5c3
+--- /dev/null
++++ b/frontend/src/lib/aiDraft.ts
+@@ -0,0 +1,30 @@
++import type { EvidenceItem } from '../types';
++import { hash, type Module, type ScopeStatus } from './proposal';
++import type { Lang } from './proposalDoc';
++
++export interface Draft { summary: string; assumptions: string[]; exclusions: string[] }
++export interface StoredDraft { key: string; accepted: boolean; draft: Draft }
++
++/** Confirmed items, minus any the sender has since moved out of scope in the estimate. */
++export function draftItems(items: EvidenceItem[], modules: Module[], overrides: Record<string, ScopeStatus>) {
++  const off = modules.filter((m) => overrides[m.id] && overrides[m.id] !== 'Confirmed').map((m) => m.evidence);
++  return items.filter((item) => item.status === 'Confirmed' && !(item.quote && off.includes(item.quote)));
++}
++
++export const draftKey = (items: EvidenceItem[], lang: Lang) =>
++  hash(JSON.stringify([lang, items.map((i) => [i.label, i.polarity, i.quote, i.team_note])]));
++
++/** A draft written for different facts is never shown or sent. */
++export const liveDraft = (stored: StoredDraft | null, items: EvidenceItem[], lang: Lang) =>
++  stored && stored.key === draftKey(items, lang) ? stored : null;
++
++export const toLines = (value: string) => value.split('\n').map((line) => line.trim()).filter(Boolean);
++
++export function draftNote(error: string | null): string {
++  if (!error) return '';
++  if (error === 'no_key') return 'AI drafting is off (no_key). The proposal below is unchanged.';
++  if (error === 'http_429') return 'AI rate limit, try again shortly (http_429).';
++  if (error === 'no_confirmed_items') return 'Nothing is confirmed yet, so there is nothing to draft from.';
++  if (error.startsWith('new_') || error === 'link' || error === 'length') return `The draft failed the server check (${error}) and was discarded.`;
++  return `AI drafting failed (${error}). The proposal below is unchanged.`;
++}
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index 6444127..99168ed 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -49,3 +49,10 @@ export function applyReply(originalText: string, projectType: Exclude<ProjectTyp
+     body: JSON.stringify({ original_text: originalText, project_type: projectType, items, reply_text: replyText }),
+   });
+ }
++
++export function draftProposal(items: EvidenceItem[], lang: 'en' | 'hi') {
++  return request<{ status: 'used' | 'failed' | 'rejected' | 'skipped'; error: string | null; draft: { summary: string; assumptions: string[]; exclusions: string[] } | null }>('/api/proposal/draft', {
++    method: 'POST',
++    body: JSON.stringify({ items, lang }),
++  });
++}
+diff --git a/frontend/src/lib/proposalDoc.ts b/frontend/src/lib/proposalDoc.ts
+index 1eea968..56b2e50 100644
+--- a/frontend/src/lib/proposalDoc.ts
++++ b/frontend/src/lib/proposalDoc.ts
+@@ -53,6 +53,7 @@ const T = {
+     responsibilities: 'Client responsibilities', done: 'Definition of done', support: 'After launch', warranty: (d: string) => `Bugs in the agreed scope are fixed free of charge for ${d} days after launch.`,
+     ownership: 'Ownership', notIncluded: 'Not included', excludedAtRequest: 'Left out at your request',
+     standard: ['Hosting, domain, licences and paid plugins (third-party fees), unless listed above.', 'Ongoing maintenance and support after the free bug-fix window, quoted separately.', 'Work not listed in this proposal. Changes are quoted as change orders.'],
++    aiSummary: 'Scope summary', aiNote: 'Summary and related notes drafted with AI and reviewed by the sender.',
+     assumptions: 'Assumptions', assume: 'The price covers only the scope above. Your answers to the open questions may change it, and the quote will be updated if they do.',
+     payDetails: 'Payment details', gstin: 'GSTIN', acceptance: 'Acceptance', accept: 'I accept the scope, price and terms in this proposal.', name: 'Name', signDate: 'Date',
+   },
+@@ -71,6 +72,7 @@ const T = {
+     responsibilities: 'Client ki zimmedari', done: 'Kaam kab poora maana jayega', support: 'Launch ke baad', warranty: (d: string) => `Launch ke ${d} din tak agreed scope ke bugs free me fix honge.`,
+     ownership: 'Ownership', notIncluded: 'Shaamil nahi', excludedAtRequest: 'Aapki request par hata diya gaya',
+     standard: ['Hosting, domain, licences aur paid plugins (third-party fees), jab tak upar na likhe ho.', 'Free bug-fix window ke baad ka maintenance aur support, alag se quote hoga.', 'Is proposal me na likha hua kaam. Changes ko change order ki tarah quote kiya jayega.'],
++    aiSummary: 'Scope summary', aiNote: 'Summary aur notes AI se draft hue hain aur bhejne wale ne check kiye hain.',
+     assumptions: 'Assumptions', assume: 'Price sirf upar likhe scope ka hai. Open sawalon ke aapke jawab se price badal sakta hai, aur tab quote update hoga.',
+     payDetails: 'Payment details', gstin: 'GSTIN', acceptance: 'Acceptance', accept: 'Main is proposal ka scope, price aur terms accept karta/karti hoon.', name: 'Naam', signDate: 'Tareekh',
+   },
+@@ -100,6 +102,8 @@ export interface DocInput {
+   decisions: { name: string; impact: string }[];
+   questions: { text: string; impact: string }[];
+   details: [string, string][];
++  /** AI wording the sender has accepted. */
++  ai?: { summary: string; assumptions: string[]; exclusions: string[] } | null;
+ }
+ 
+ const cell = (t: string) => t.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+@@ -122,6 +126,7 @@ export function buildDoc(i: DocInput): string {
+     `# ${t.title(i.final, s.business)}`,
+     bullets(meta),
+     ...(i.final ? [] : [t.draft]),
++    ...(i.ai ? [`## ${t.aiSummary}`, `${i.ai.summary}\n\n${t.aiNote}`] : []),
+     ...(i.details.length ? [`## ${t.details}`, bullets(i.details.map(([k, v]) => `${k}: ${v}`))] : []),
+     ...(i.included.length ? [`## ${t.included}`, bullets(i.included.map((m) => (m.evidence ? `${m.name} (${t.wrote}: “${m.evidence}”)` : m.name)))] : []),
+     ...(i.optional.length ? [`## ${t.optional}`, bullets(i.optional.map((o) => `${o.name}: +${o.hours} h, +${inr(o.amount)}`))] : []),
+@@ -144,8 +149,9 @@ export function buildDoc(i: DocInput): string {
+     `## ${t.done}`, clause(s.done, 'done', i.lang),
+     ...(+s.warranty > 0 ? [`## ${t.support}`, t.warranty(s.warranty)] : []),
+     `## ${t.ownership}`, clause(s.ownership, 'ownership', i.lang),
+-    `## ${t.notIncluded}`, bullets([...i.excluded.map((e) => `${t.excludedAtRequest}: ${e.name}${e.evidence ? ` (“${e.evidence}”)` : ''}`), ...t.standard]),
++    `## ${t.notIncluded}`, bullets([...i.excluded.map((e) => `${t.excludedAtRequest}: ${e.name}${e.evidence ? ` (“${e.evidence}”)` : ''}`), ...(i.ai?.exclusions ?? []), ...t.standard]),
+     `## ${t.assumptions}`, t.assume,
++    ...(i.ai?.assumptions.length ? [bullets(i.ai.assumptions)] : []),
+     ...(s.payTo.trim() || s.gstin.trim() || s.contact.trim()
+       ? [`## ${t.payDetails}`, bullets([s.contact.trim() && s.contact.trim(), s.gstin.trim() && `${t.gstin}: ${s.gstin.trim()}`, ...s.payTo.split('\n').map((x) => x.trim())].filter(Boolean) as string[])] : []),
+     `## ${t.acceptance}`, t.accept, `${t.name}: ____________________`, `${t.signDate}: ____________________`,

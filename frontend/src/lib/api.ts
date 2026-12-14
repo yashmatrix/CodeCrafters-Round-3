@@ -49,3 +49,10 @@ export function applyReply(originalText: string, projectType: Exclude<ProjectTyp
     body: JSON.stringify({ original_text: originalText, project_type: projectType, items, reply_text: replyText }),
   });
 }
+
+export function draftProposal(items: EvidenceItem[], lang: 'en' | 'hi') {
+  return request<{ status: 'used' | 'failed' | 'rejected' | 'skipped'; error: string | null; draft: { summary: string; assumptions: string[]; exclusions: string[] } | null }>('/api/proposal/draft', {
+    method: 'POST',
+    body: JSON.stringify({ items, lang }),
+  });
+}

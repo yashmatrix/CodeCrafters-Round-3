@@ -53,6 +53,7 @@ const T = {
     responsibilities: 'Client responsibilities', done: 'Definition of done', support: 'After launch', warranty: (d: string) => `Bugs in the agreed scope are fixed free of charge for ${d} days after launch.`,
     ownership: 'Ownership', notIncluded: 'Not included', excludedAtRequest: 'Left out at your request',
     standard: ['Hosting, domain, licences and paid plugins (third-party fees), unless listed above.', 'Ongoing maintenance and support after the free bug-fix window, quoted separately.', 'Work not listed in this proposal. Changes are quoted as change orders.'],
+    aiSummary: 'Scope summary', aiNote: 'Summary and related notes drafted with AI and reviewed by the sender.',
     assumptions: 'Assumptions', assume: 'The price covers only the scope above. Your answers to the open questions may change it, and the quote will be updated if they do.',
     payDetails: 'Payment details', gstin: 'GSTIN', acceptance: 'Acceptance', accept: 'I accept the scope, price and terms in this proposal.', name: 'Name', signDate: 'Date',
   },
@@ -71,6 +72,7 @@ const T = {
     responsibilities: 'Client ki zimmedari', done: 'Kaam kab poora maana jayega', support: 'Launch ke baad', warranty: (d: string) => `Launch ke ${d} din tak agreed scope ke bugs free me fix honge.`,
     ownership: 'Ownership', notIncluded: 'Shaamil nahi', excludedAtRequest: 'Aapki request par hata diya gaya',
     standard: ['Hosting, domain, licences aur paid plugins (third-party fees), jab tak upar na likhe ho.', 'Free bug-fix window ke baad ka maintenance aur support, alag se quote hoga.', 'Is proposal me na likha hua kaam. Changes ko change order ki tarah quote kiya jayega.'],
+    aiSummary: 'Scope summary', aiNote: 'Summary aur notes AI se draft hue hain aur bhejne wale ne check kiye hain.',
     assumptions: 'Assumptions', assume: 'Price sirf upar likhe scope ka hai. Open sawalon ke aapke jawab se price badal sakta hai, aur tab quote update hoga.',
     payDetails: 'Payment details', gstin: 'GSTIN', acceptance: 'Acceptance', accept: 'Main is proposal ka scope, price aur terms accept karta/karti hoon.', name: 'Naam', signDate: 'Tareekh',
   },
@@ -100,6 +102,8 @@ export interface DocInput {
   decisions: { name: string; impact: string }[];
   questions: { text: string; impact: string }[];
   details: [string, string][];
+  /** AI wording the sender has accepted. */
+  ai?: { summary: string; assumptions: string[]; exclusions: string[] } | null;
 }
 
 const cell = (t: string) => t.replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -122,6 +126,7 @@ export function buildDoc(i: DocInput): string {
     `# ${t.title(i.final, s.business)}`,
     bullets(meta),
     ...(i.final ? [] : [t.draft]),
+    ...(i.ai ? [`## ${t.aiSummary}`, `${i.ai.summary}\n\n${t.aiNote}`] : []),
     ...(i.details.length ? [`## ${t.details}`, bullets(i.details.map(([k, v]) => `${k}: ${v}`))] : []),
     ...(i.included.length ? [`## ${t.included}`, bullets(i.included.map((m) => (m.evidence ? `${m.name} (${t.wrote}: “${m.evidence}”)` : m.name)))] : []),
     ...(i.optional.length ? [`## ${t.optional}`, bullets(i.optional.map((o) => `${o.name}: +${o.hours} h, +${inr(o.amount)}`))] : []),
@@ -144,8 +149,9 @@ export function buildDoc(i: DocInput): string {
     `## ${t.done}`, clause(s.done, 'done', i.lang),
     ...(+s.warranty > 0 ? [`## ${t.support}`, t.warranty(s.warranty)] : []),
     `## ${t.ownership}`, clause(s.ownership, 'ownership', i.lang),
-    `## ${t.notIncluded}`, bullets([...i.excluded.map((e) => `${t.excludedAtRequest}: ${e.name}${e.evidence ? ` (“${e.evidence}”)` : ''}`), ...t.standard]),
+    `## ${t.notIncluded}`, bullets([...i.excluded.map((e) => `${t.excludedAtRequest}: ${e.name}${e.evidence ? ` (“${e.evidence}”)` : ''}`), ...(i.ai?.exclusions ?? []), ...t.standard]),
     `## ${t.assumptions}`, t.assume,
+    ...(i.ai?.assumptions.length ? [bullets(i.ai.assumptions)] : []),
     ...(s.payTo.trim() || s.gstin.trim() || s.contact.trim()
       ? [`## ${t.payDetails}`, bullets([s.contact.trim() && s.contact.trim(), s.gstin.trim() && `${t.gstin}: ${s.gstin.trim()}`, ...s.payTo.split('\n').map((x) => x.trim())].filter(Boolean) as string[])] : []),
     `## ${t.acceptance}`, t.accept, `${t.name}: ____________________`, `${t.signDate}: ____________________`,

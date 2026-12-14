@@ -168,6 +168,12 @@ Request body: `request_text` and `questions` (up to 40 `{key, text}` pairs). One
 
 A rewrite is rejected if it adds a number, date, price, link, known feature or capitalised name found in neither the original question nor the request, or if it loses a number or quoted phrase. The check is word-based: an unlisted lower-case feature name or a change of meaning can pass, so each rewrite waits for a person to accept it. The original stays available from a toggle.
 
+### `POST /api/proposal/draft`
+
+Request body: the current `items` and `lang` (`en` or `hi`). The server builds the model input from Confirmed items only, without budget items. Returns `status` (`used`, `failed`, `rejected`, `skipped`), `error` and `draft` (`summary`, `assumptions`, `exclusions`).
+
+The whole draft is rejected if it adds a number, date, price, link, feature, commitment word or capitalised name that is not in the input. Bullets citing an unknown item id are dropped. The draft enters the proposal only after **Accept**, can be edited, and is dropped if the confirmed items or language change. The check is word-based, so the sender still has to read it.
+
 ## Confirmation policy
 
 - A quote must be present in the request (or client reply) after whitespace normalization to pass the evidence gate.

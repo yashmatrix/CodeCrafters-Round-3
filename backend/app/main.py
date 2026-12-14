@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from .llm import call_json, decompose_with_llm, extract_with_llm, llm_configured
 from .reply_ai import REPLY_PROMPT, build_suggestions, reply_payload, validate_matches
+from .proposal_ai import PROPOSAL_PROMPT, confirmed_items, validate_draft
 from .rewrite_ai import REWRITE_PROMPT, validate_rewrites
 from .rules import (
     analyse_request,
@@ -24,6 +25,8 @@ from .rules import (
 from .schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
+    ProposalDraftRequest,
+    ProposalDraftResponse,
     ReplyRequest,
     ReplyResponse,
     RewriteRequest,
@@ -187,3 +190,20 @@ async def rewrite_questions(request: RewriteRequest) -> RewriteResponse:
         return RewriteResponse(status="failed", error=result.error)
     rewrites, rejected = result.data
     return RewriteResponse(status="used", rewrites=rewrites, rejected=rejected)
+
+
+@app.post("/api/proposal/draft", response_model=ProposalDraftResponse)
+async def proposal_draft(request: ProposalDraftRequest) -> ProposalDraftResponse:
+    items = confirmed_items(request.items)
+    if not items:
+        return ProposalDraftResponse(status="skipped", error="no_confirmed_items")
+    result = await call_json(
+        PROPOSAL_PROMPT,
+        {"language": "Hinglish (Latin script)" if request.lang == "hi" else "English", "confirmed_items_as_data": items},
+        lambda parsed: validate_draft(parsed, items),
+    )
+    if result.error:
+        return ProposalDraftResponse(status="failed", error=result.error)
+    if "rejected" in result.data:
+        return ProposalDraftResponse(status="rejected", error=result.data["rejected"])
+    return ProposalDraftResponse(status="used", draft=result.data["draft"])

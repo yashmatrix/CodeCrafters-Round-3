@@ -159,3 +159,20 @@ class RewriteResponse(BaseModel):
     error: str | None = None
     rewrites: dict[str, str] = Field(default_factory=dict)
     rejected: int = 0
+
+
+class ProposalDraftRequest(BaseModel):
+    items: list[EvidenceItem] = Field(max_length=100)
+    lang: Literal["en", "hi"] = "en"
+
+
+class ProposalDraft(BaseModel):
+    summary: str
+    assumptions: list[str] = Field(default_factory=list)
+    exclusions: list[str] = Field(default_factory=list)
+
+
+class ProposalDraftResponse(BaseModel):
+    status: Literal["used", "failed", "rejected", "skipped"]
+    error: str | None = None
+    draft: ProposalDraft | None = None

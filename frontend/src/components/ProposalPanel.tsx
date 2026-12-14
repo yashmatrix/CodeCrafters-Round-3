@@ -9,6 +9,8 @@ import { encodeShare, shareUrl, whatsappUrl } from '../lib/share';
 import { decompose, type Suggestion } from '../lib/decompose';
 import { mdToHtml, toHtml } from '../lib/markdown';
 import History, { type Version } from './History';
+import ProposalAiDraft from './ProposalAiDraft';
+import { draftItems, liveDraft, type StoredDraft } from '../lib/aiDraft';
 import './proposal.css';
 
 const KEY = 'briefready.proposal.settings';
@@ -41,6 +43,9 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
   const [versions, setVersions] = useState<Version[]>(() => readStore<Version[]>('versions', text, []));
   const [over, setOver] = useState<Record<string, { hours?: string; price?: string }>>(() => readStore('overrides', text, {}));
 
+  const [aiDraft, setAiDraft] = useState<StoredDraft | null>(() => readStore<StoredDraft | null>('aidraft', text, null));
+  const keepDraft = (next: StoredDraft | null) => { setAiDraft(next); writeStore('aidraft', text, next); };
+
   const update = (v: Version[]) => { setVersions(v); if (!writeStore('versions', text, v)) setMessage('This browser could not save the version.'); };
   const patchProject = (p: Partial<Project>) => { const next = { ...project, ...p }; setProject(next); writeStore('project', text, next); };
   const edit = (id: string, field: 'hours' | 'price', value: string) => { const next = { ...over, [id]: { ...over[id], [field]: value } }; setOver(next); writeStore('overrides', text, next); };
@@ -55,6 +60,8 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
   const optional = modules.filter((m) => m.status === 'Optional');
   const review = modules.filter((m) => m.status === 'Needs review' || m.status === 'Unconfirmed');
   const questions = dedupeQuestions(result.questions);
+  const aiItems = draftItems(result.items, modules, project.status);
+  const ai = liveDraft(aiDraft, aiItems, project.lang);
   const extraHours = (id: string): number[] => {
     const ok = (ideas[id] ?? []).filter((x) => x.ok);
     return ok.length ? (['min', 'likely', 'max'] as const).map((k) => ok.reduce((t, x) => t + x[k], 0)) : Array(3).fill(Math.max(0, +(manual[id] ?? 0)));
@@ -117,6 +124,7 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
   const today = new Date();
   const nonProc = (id: string) => !id.startsWith('proc-');
   const input: DocInput = {
+    ai: ai?.accepted ? ai.draft : null,
     lang: project.lang, final, s: saved, p: project, tierName: final && tier !== 'Essential' ? tier : null, today, rate, lines: shown, lineSum,
     contingency: { pct: cp, amount: cAmt, show: showC }, hours: hrs, exact, total, weeks: { build, review: +saved.review || 0, buffer, total: weeks },
     payments: sched, start, end, details,
@@ -294,6 +302,8 @@ export default function ProposalPanel({ result }: { result: AnalyzeResponse }) {
           <label key={t}><span><input type="radio" name="tier" disabled={!final} checked={tier === t} onChange={() => setTier(t)} /> {t}: {inr(tierTotal(t))}{tierExtras(t, modules).length > 0 && ` (adds ${tierExtras(t, modules).map((x) => x.name).join(', ')})`}{budget > 0 && `, ${tierTotal(t) <= budget ? 'fits' : 'over'} the budget`}</span></label>
         ))}
       </fieldset>}
+
+      <ProposalAiDraft items={aiItems} lang={project.lang} value={ai} stale={!!aiDraft && !ai} onChange={keepDraft} />
 
       <div className="p-card">
         <div className="p-head">
