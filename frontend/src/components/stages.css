@@ -112,9 +112,7 @@
 @media (min-width: 1280px) { .workspace .input-actions { flex-wrap: nowrap; } }
 @media (pointer: coarse) { .workspace .input-actions :is(button, select) { min-height: 44px; } }
 
-/* No visible page scrollbar; scrolling itself is unchanged */
-html { scrollbar-width: none; }
-html::-webkit-scrollbar { display: none; }
+/* Keep the browser's native scrollbar as a persistent scroll affordance. */
 
 /* Navbar floats clear over the hero, then turns solid */
 .top-nav { transition: background-color .25s var(--ease); }
