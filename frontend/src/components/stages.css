@@ -272,3 +272,22 @@
   .hero-lede { font-size: clamp(1rem, 1.2vw, 1.125rem); }
   .hero-actions { gap: 12px; margin-top: 20px; }
 }
+
+/*
+ * On compact layouts the stage rail is a horizontal in-flow stepper, not a
+ * sticky overlay. Keeping it in document flow prevents it from covering the
+ * request/review panel while the workspace scrolls.
+ */
+@media (max-width: 900px) {
+  .workspace .stage-rail {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    top: auto;
+    max-height: none;
+    overflow: visible;
+    padding: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+}
