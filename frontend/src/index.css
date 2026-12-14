@@ -683,6 +683,12 @@ p, li { text-wrap: pretty; }
     white-space: nowrap;
   }
 
+  .hero {
+    top: 58px;
+    min-height: calc(100vh - 58px);
+    min-height: calc(100svh - 58px);
+  }
+
   .menu-toggle {
     display: inline-flex;
     flex: 0 0 44px;
