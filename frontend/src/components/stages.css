@@ -364,3 +364,85 @@
     cursor: grabbing;
   }
 }
+
+/* Keep the mobile stage rail inside its grid column and scroll the buttons, not the page. */
+@media (max-width: 900px) {
+  .workspace,
+  .workspace .stage-rail,
+  .workspace .stage-rail nav {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .workspace .stage-rail {
+    width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  .workspace .stage-rail nav {
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .workspace .stage-list {
+    display: flex;
+    flex-wrap: nowrap;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    gap: 4px;
+    padding: 0 2px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+    scroll-snap-type: x proximity;
+    touch-action: pan-x pan-y;
+    cursor: grab;
+  }
+
+  .workspace .stage-list::-webkit-scrollbar {
+    display: block;
+    height: 4px;
+  }
+
+  .workspace .stage-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .workspace .stage-list::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+  }
+
+  .workspace .stage-list li {
+    flex: 0 0 auto;
+    min-width: max-content;
+    scroll-snap-align: start;
+  }
+
+  .workspace .stage-button {
+    width: auto;
+    min-width: max-content;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .workspace .stage-text {
+    min-width: max-content;
+  }
+
+  .workspace .stage-list[data-dragging="true"] {
+    cursor: grabbing;
+    scroll-snap-type: none;
+    scrollbar-color: var(--text-muted) transparent;
+  }
+
+  .workspace .stage-list[data-dragging="true"] .stage-button {
+    cursor: grabbing;
+  }
+}
