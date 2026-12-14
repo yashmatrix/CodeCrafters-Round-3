@@ -206,6 +206,7 @@ function App() {
   const [rewriting, setRewriting] = useState(false);
   const replySectionRef = useRef<HTMLDivElement | null>(null);
   const [overHero, setOverHero] = useState(true);
+  const [navMenuOpen, setNavMenuOpen] = useState(false);
   useEffect(() => {
     const check = () => setOverHero((document.getElementById('top')?.getBoundingClientRect().bottom ?? 0) > 64);
     check();
@@ -213,6 +214,14 @@ function App() {
     window.addEventListener('resize', check);
     return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check); };
   }, []);
+  useEffect(() => {
+    if (!navMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNavMenuOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [navMenuOpen]);
   const vagueOptions = useVagueOptions(result?.original_text ?? '');
   const brief = useBrief(result, [...(result?.questions ?? []).filter((q) => !deletedKeys.includes(q.key)), ...customQuestions].filter((q) => q.text.trim()), briefDraft, setBriefDraft);
 
@@ -737,12 +746,35 @@ function App() {
 
   return (
     <div className="app-shell">
-      <nav className={`top-nav${overHero ? ' over-hero' : ''}`}>
-        <a className="wordmark" href="#top" aria-label="BriefReady home">BriefReady</a>
-        <div className="nav-right">
-          <a className="nav-link" href="#how">How it works</a>
-          <button className="nav-link feature-nav-button" type="button" aria-haspopup="dialog" aria-controls="feature-dialog" onClick={() => setShowFeatures(true)}>All Features</button>
-          <a className="utility-button" href="#app">Try it</a>
+      <nav className={`top-nav${overHero ? ' over-hero' : ''}${navMenuOpen ? ' is-menu-open' : ''}`}>
+        <a className="wordmark" href="#top" aria-label="BriefReady home" onClick={() => setNavMenuOpen(false)}>BriefReady</a>
+        <button
+          className="menu-toggle"
+          type="button"
+          aria-label={navMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={navMenuOpen}
+          aria-controls="primary-navigation"
+          onClick={() => setNavMenuOpen((open) => !open)}
+        >
+          <span />
+          <span />
+          <span />
+        </button>
+        <div className="nav-right" id="primary-navigation">
+          <a className="nav-link" href="#how" onClick={() => setNavMenuOpen(false)}>How it works</a>
+          <button
+            className="nav-link feature-nav-button"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="feature-dialog"
+            onClick={() => {
+              setShowFeatures(true);
+              setNavMenuOpen(false);
+            }}
+          >
+            All Features
+          </button>
+          <a className="utility-button" href="#app" onClick={() => setNavMenuOpen(false)}>Try it</a>
         </div>
       </nav>
 
