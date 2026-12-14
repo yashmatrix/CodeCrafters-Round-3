@@ -14,6 +14,7 @@ export function smoothProgress(track: HTMLElement, onProgress: (progress: number
   const refresh = () => { frame ||= requestAnimationFrame(tick); };
   window.addEventListener('scroll', refresh, { passive: true });
   window.addEventListener('resize', refresh);
+  still.addEventListener('change', refresh);
   tick();
   return {
     reset: () => { current = -1; refresh(); },
@@ -21,6 +22,7 @@ export function smoothProgress(track: HTMLElement, onProgress: (progress: number
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', refresh);
       window.removeEventListener('resize', refresh);
+      still.removeEventListener('change', refresh);
     },
   };
 }
