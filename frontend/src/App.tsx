@@ -18,6 +18,7 @@ import ReplySuggestions from './components/ReplySuggestions';
 import { aiReplyNote, applySuggestion, draftTarget, rewriteNote } from './lib/replySuggestions';
 import HeroBackground from './components/HeroBackground';
 import HowItWorks from './components/HowItWorks';
+import ScrollCue from './components/ScrollCue';
 import SplitWords from './components/SplitWords';
 import CountUp from './components/CountUp';
 import EvidenceGuide, { SiteFooter } from './components/EvidenceGuide';
@@ -755,6 +756,7 @@ function App() {
               </div>
             </div>
           </div>
+          <ScrollCue to={() => document.getElementById('app')} />
         </div>
       </header>
 
