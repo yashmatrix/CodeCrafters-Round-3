@@ -33,7 +33,6 @@ interface FeatureSection {
   icon: LucideIcon;
   groups: FeatureGroup[];
   note?: string;
-  wide?: boolean;
 }
 
 const SECTIONS: FeatureSection[] = [
@@ -67,7 +66,6 @@ const SECTIONS: FeatureSection[] = [
     title: 'Evidence-Based Requirement Analysis',
     description: 'Every extracted point is checked against the client’s own words. Uncertain AI interpretations stay open for human review instead of being promoted to facts.',
     icon: ShieldCheck,
-    wide: true,
     groups: [
       {
         title: 'Three requirement classifications',
@@ -303,7 +301,7 @@ export default function FeatureDialog({ onClose }: Props) {
             const Icon = section.icon;
             return (
               <article
-                className={`feature-card${section.wide ? ' feature-card--wide' : ''}`}
+                className="feature-card"
                 key={section.number}
                 aria-labelledby={`feature-title-${section.number}`}
               >
@@ -316,7 +314,7 @@ export default function FeatureDialog({ onClose }: Props) {
                 </header>
                 <p className="feature-card__description">{section.description}</p>
 
-                <div className={`feature-card__groups${section.wide ? ' feature-card__groups--wide' : ''}`}>
+                <div className="feature-card__groups">
                   {section.groups.map((group) => (
                     <section className="feature-group" key={group.title} aria-label={group.title}>
                       <h4>{group.title}</h4>
