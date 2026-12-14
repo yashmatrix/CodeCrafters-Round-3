@@ -291,3 +291,29 @@
     background: var(--surface);
   }
 }
+
+/* Mobile stepper: blurred glass rail with a high-contrast active step. */
+@media (max-width: 900px) {
+  .workspace .stage-rail {
+    background: rgba(10, 10, 12, .72);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    backdrop-filter: blur(18px) saturate(135%);
+    border-color: rgba(255, 255, 255, .18);
+  }
+
+  .workspace .stage-button[aria-current="step"] {
+    background: #fff;
+    color: #0a0a0c;
+  }
+
+  .workspace .stage-button[aria-current="step"] .stage-text,
+  .workspace .stage-button[aria-current="step"] .stage-text strong,
+  .workspace .stage-button[aria-current="step"] .stage-count {
+    color: #0a0a0c;
+  }
+
+  .workspace .stage-button[aria-current="step"] .stage-node {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+}
