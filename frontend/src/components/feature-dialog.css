@@ -83,6 +83,10 @@
 .feature-dialog__close:hover { border-color: var(--line-strong); color: var(--text); }
 
 .feature-dialog__body {
+  display: grid;
+  grid-template-columns: 205px minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
   min-height: 0;
   flex: 1 1 auto;
   overflow: auto;
@@ -91,6 +95,61 @@
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
 }
+
+.feature-dialog__index {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-width: 0;
+}
+
+.feature-dialog__index-label {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+}
+
+.feature-dialog__index ol {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature-dialog__index a {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: 1.4;
+  text-decoration: none;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.feature-dialog__index a span:first-child {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.feature-dialog__index a:hover,
+.feature-dialog__index a:focus-visible {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.feature-dialog__main { min-width: 0; }
 
 .feature-dialog__summary {
   display: flex;
@@ -109,18 +168,18 @@
 
 .feature-dialog__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 13px;
 }
 .feature-card {
+  width: 100%;
   min-width: 0;
   padding: 19px 19px 17px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);
 }
-.feature-card--wide { grid-column: 1 / -1; }
 .feature-card__header { display: flex; align-items: center; gap: 12px; }
 .feature-card__icon {
   display: inline-flex;
@@ -159,7 +218,7 @@
   line-height: 1.55;
 }
 .feature-card__groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.feature-card__groups--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.feature-card__groups--wide { grid-template-columns: minmax(0, 1fr); }
 .feature-group { min-width: 0; }
 .feature-group h4 {
   margin: 0 0 8px;
@@ -232,9 +291,36 @@
   .feature-dialog { width: calc(100vw - 20px); height: calc(100dvh - 20px); border-radius: var(--r-md); }
   .feature-dialog__header { gap: 12px; padding: 20px 17px 17px; }
   .feature-dialog__header h2 { max-width: 17ch; font-size: clamp(1.55rem, 7vw, 2rem); }
-  .feature-dialog__body { padding: 16px 14px 17px; }
-  .feature-dialog__grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .feature-card--wide { grid-column: auto; }
+  .feature-dialog__body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px 14px 17px;
+  }
+  .feature-dialog__index {
+    z-index: 2;
+    padding: 10px 0 9px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .feature-dialog__index-label { margin: 0 0 5px 2px; }
+  .feature-dialog__index nav { overflow-x: auto; scrollbar-width: thin; }
+  .feature-dialog__index ol {
+    display: flex;
+    width: max-content;
+    min-width: 100%;
+    gap: 4px;
+    padding-bottom: 3px;
+  }
+  .feature-dialog__index li { flex: 0 0 auto; }
+  .feature-dialog__index a {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 8px;
+    white-space: nowrap;
+  }
+  .feature-dialog__grid { gap: 10px; }
   .feature-card__groups--wide { grid-template-columns: minmax(0, 1fr); }
   .feature-card { padding: 16px 15px; }
 }
@@ -249,5 +335,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .feature-nav-button { transition: none; }
+  .feature-nav-button,
+  .feature-dialog__index a { transition: none; }
+  .feature-dialog__body { scroll-behavior: auto; }
 }
+.feature-dialog__body { scroll-behavior: smooth; }
+.feature-card__header h3 { scroll-margin-top: 14px; }
