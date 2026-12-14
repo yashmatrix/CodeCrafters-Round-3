@@ -161,7 +161,6 @@ const SECTIONS: FeatureSection[] = [
     title: 'Proposal Builder and Project Estimation',
     description: 'Build a transparent estimate from the project scope, then prepare a client-facing proposal and retain a record of approved versions.',
     icon: Calculator,
-    wide: true,
     groups: [
       {
         title: 'Scope and estimate',
@@ -204,7 +203,6 @@ const SECTIONS: FeatureSection[] = [
     title: 'Sharing and Export',
     description: 'Choose exactly what the client sees, review the unresolved points, and send the finished material in a format that fits the conversation.',
     icon: Share2,
-    wide: true,
     groups: [
       {
         title: 'Choose what to share',
