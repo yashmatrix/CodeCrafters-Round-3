@@ -254,3 +254,23 @@ html::-webkit-scrollbar { display: none; }
   .how-stage { padding-bottom: 0; }
   .how-stage .scroll-cue { display: none; }
 }
+
+
+/* Responsive follow-through: match sticky content to the final nav height. */
+@media (max-width: 900px) {
+  .stage-rail { top: calc(76px + env(safe-area-inset-top, 0px) + 8px); }
+}
+
+/* Short screens need a tighter hero rhythm, not clipped content. */
+@media (max-height: 640px) {
+  .hero-inner {
+    padding-top: 72px;
+    padding-bottom: 72px;
+  }
+  .hero h1 {
+    font-size: clamp(2rem, 3.2vw, 3rem);
+    margin-bottom: 16px;
+  }
+  .hero-lede { font-size: clamp(1rem, 1.2vw, 1.125rem); }
+  .hero-actions { gap: 12px; margin-top: 20px; }
+}
