@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { smoothProgress } from '../lib/scrollProgress';
+import SplitWords from './SplitWords';
 import circuitTop from '../assets/how-circuit-top.png';
 import circuitLeft from '../assets/how-circuit-left.png';
 import circuitRight from '../assets/how-circuit-right.png';
@@ -18,7 +19,9 @@ export default function HowItWorks() {
     if (!track) return;
     const cards = Array.from(track.querySelectorAll<HTMLElement>('.how-card'));
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const backdrop = track.querySelector<HTMLElement>('.how-bg');
     const scroll = smoothProgress(track, (progress) => {
+      if (backdrop) backdrop.style.translate = still.matches ? '0 0' : `0 ${(0.5 - progress) * 24}px`;
       cards.forEach((card, i) => {
         const shown = still.matches ? 1 : Math.min(1, Math.max(0, (progress - 0.08 - i * 0.26) / 0.18));
         card.style.opacity = String(shown);
@@ -36,7 +39,7 @@ export default function HowItWorks() {
           <img className="how-bg-left" src={circuitLeft} alt="" decoding="async" />
           <img className="how-bg-right" src={circuitRight} alt="" decoding="async" />
         </div>
-        <h2>Every point has to earn its label</h2>
+        <h2 className="split"><SplitWords text="Every point has to earn its label" /></h2>
         {CARDS.map(([title, text]) => (
           <article className="how-card" key={title}>
             <i aria-hidden="true" />

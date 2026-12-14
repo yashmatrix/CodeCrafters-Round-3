@@ -1,0 +1,240 @@
+diff --git a/frontend/src/components/EvidenceGuide.tsx b/frontend/src/components/EvidenceGuide.tsx
+index d7efd1a..58d32ee 100644
+--- a/frontend/src/components/EvidenceGuide.tsx
++++ b/frontend/src/components/EvidenceGuide.tsx
+@@ -1,5 +1,6 @@
+ import { useEffect, useRef, type CSSProperties } from 'react';
+ import SplitWords from './SplitWords';
++import { scrollSpring, setSpringVars } from '../lib/spring';
+ import './evidence.css';
+ 
+ /** Adds data-in to [data-anim] nodes as they appear. Without JS or with reduced motion, nothing is hidden. */
+@@ -13,9 +14,12 @@ function useEnter<T extends HTMLElement>() {
+       entry.target.setAttribute('data-in', '');
+       observer.unobserve(entry.target);
+     }), { threshold: 0.15 });
++    setSpringVars(root);
++    const gate = root.querySelector<HTMLElement>('.ev-gate');
++    const stopScroll = gate ? scrollSpring(gate) : undefined;
+     root.classList.add('armed');
+     root.querySelectorAll('[data-anim]').forEach((node) => observer.observe(node));
+-    return () => { observer.disconnect(); root.classList.remove('armed'); };
++    return () => { observer.disconnect(); stopScroll?.(); root.classList.remove('armed'); };
+   }, []);
+   return ref;
+ }
+@@ -38,10 +42,10 @@ export default function EvidenceGuide() {
+   const ref = useEnter<HTMLElement>();
+   return (
+     <section className="ev" ref={ref} aria-labelledby="ev-title">
+-      <header className="ev-head">
++      <header className="ev-head" data-anim>
+         <div>
+           <p className="ev-mono ev-accent">01 / Evidence classification</p>
+-          <h2 id="ev-title" className="split"><SplitWords text="How every point is labelled." /></h2>
++          <h2 id="ev-title" className="ev-title"><SplitWords text="How every point is labelled." /></h2>
+           <p className="ev-sub">Three states. One standard of evidence.</p>
+         </div>
+         <p className="ev-mono ev-note">System rules / 001</p>
+@@ -58,14 +62,14 @@ export default function EvidenceGuide() {
+         ))}
+       </ol>
+ 
+-      <div className="ev-gate" data-anim>
++      <div className="ev-gate">
+         <h3 className="ev-mono">The confirmation gate</h3>
+         <ol className="ev-checks">
+           {CHECKS.map((check, i) => (
+-            <li key={check} style={delay(i * 220)}><i aria-hidden="true" /><span className="ev-mono">0{i + 1}</span><strong>{check}</strong></li>
++            <li key={check} style={{ '--i': i } as CSSProperties}><i aria-hidden="true" /><span className="ev-mono">0{i + 1}</span><strong>{check}</strong></li>
+           ))}
+         </ol>
+-        <div className="ev-outcomes" style={delay(950)}>
++        <div className="ev-outcomes">
+           <p className="ev-pass"><span>All conditions pass</span><strong>→ Auto-confirm</strong></p>
+           <p className="ev-human"><span>Anything else</span><strong>→ Human review</strong></p>
+         </div>
+diff --git a/frontend/src/components/evidence.css b/frontend/src/components/evidence.css
+index 6f223c1..c7b8cbd 100644
+--- a/frontend/src/components/evidence.css
++++ b/frontend/src/components/evidence.css
+@@ -4,28 +4,28 @@
+ .ev-mono { font: 400 .6875rem/1.5 var(--mono); letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); }
+ .ev-accent { color: var(--accent); }
+ 
+-.ev-head { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 32px; padding: clamp(64px, 10vw, 144px) 0 clamp(48px, 6vw, 88px); }
+-.ev-head h2 { max-width: 11ch; margin: 24px 0; font: 600 clamp(3rem, 8vw, 6.5rem)/.98 var(--font-display); letter-spacing: -.035em; color: var(--text); }
+-.ev-sub { font-size: 1.25rem; line-height: 1.4; color: var(--text-muted); }
++.ev-head { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 32px; padding: clamp(56px, 7vw, 96px) 0 clamp(32px, 4vw, 48px); }
++.ev-head h2 { max-width: 20ch; margin: 16px 0 12px; font: 600 clamp(2rem, 3.5vw, 2.5rem)/1.1 var(--font-display); letter-spacing: -.02em; color: var(--text); }
++.ev-sub { font-size: var(--fs-16); line-height: 1.4; color: var(--text-muted); }
+ /* coordinate marks */
+ .ev-note { justify-self: end; align-self: start; width: 100%; max-width: 220px; min-height: 120px; padding-top: 12px; border-top: 1px solid var(--rule); border-right: 1px solid var(--rule); background: linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 100% 24px; }
+ 
+ .ev-states { border-top: 1px solid var(--rule); }
+-.ev-state { --c: var(--ok); position: relative; display: grid; grid-template-columns: 1.3fr 56px 2fr 3fr; align-items: center; gap: 24px; padding: 40px 0; border-bottom: 1px solid var(--rule); }
++.ev-state { --c: var(--ok); position: relative; display: grid; grid-template-columns: 1.3fr 56px 2fr 3fr; align-items: center; gap: 24px; padding: 24px 0; border-bottom: 1px solid var(--rule); }
+ .ev-state.is-unclear { --c: var(--maybe); }
+ .ev-state.is-missing { --c: var(--none); }
+-.ev-index { font: 400 clamp(2.5rem, 5vw, 4.5rem)/1 var(--font-display); color: var(--text-muted); }
+-.ev-state svg { width: 44px; fill: none; stroke: var(--c); stroke-width: 1.500; stroke-linecap: square; }
++.ev-index { font: 400 var(--fs-24)/1 var(--font-display); color: var(--text-muted); }
++.ev-state svg { width: 36px; fill: none; stroke: var(--c); stroke-width: 1.500; stroke-linecap: square; }
+ .is-unclear circle { stroke-dasharray: .06 .04; }
+ .is-missing path { stroke-width: 5; stroke-linecap: round; }
+-.ev-name h3 { font: 600 clamp(1.75rem, 3vw, 2.5rem)/1.1 var(--font-display); color: var(--c); }
++.ev-name h3 { font: 600 var(--fs-20)/1.25 var(--font-display); color: var(--c); }
+ .ev-name span { display: inline-block; margin-top: 8px; padding: 2px 8px; border: 1px solid var(--c); color: var(--c); }
+ .is-unclear .ev-name span { border-style: dashed; }
+ .is-missing .ev-name span { border-width: 0 0 1px; padding-inline: 0; }
+-.ev-state ul { font-size: 1rem; line-height: 1.5; color: var(--text-muted); }
++.ev-state ul { font-size: var(--fs-14); line-height: 1.5; color: var(--text-muted); }
+ .ev-state ul li:first-child { color: var(--text); }
+ 
+-.ev-gate { margin-top: clamp(56px, 8vw, 112px); padding: clamp(20px, 4vw, 48px); border: 1px solid var(--rule); background: var(--panel); }
++.ev-gate { margin-top: clamp(40px, 5vw, 64px); padding: clamp(20px, 3vw, 32px); border: 1px solid var(--rule); background: var(--panel); }
+ .ev-gate > h3 { color: var(--text); padding-bottom: 20px; border-bottom: 1px solid var(--rule); }
+ .ev .ev-checks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 40px; }
+ .ev-checks li { position: relative; padding-right: 16px; }
+@@ -33,7 +33,7 @@
+ .ev-checks li::after { content: ""; position: absolute; top: 6px; left: 13px; right: 0; height: 1px; background: var(--text-muted); transform-origin: left; }
+ .ev-checks span, .ev-checks strong { display: block; }
+ .ev-checks span { margin: 20px 0 4px; }
+-.ev-checks strong { color: var(--text); font-size: 1.0625rem; font-weight: 600; }
++.ev-checks strong { color: var(--text); font-size: var(--fs-16); font-weight: 600; }
+ /* the rail drops from the last check and splits into two outcomes */
+ .ev-outcomes { position: relative; display: grid; grid-template-columns: 1fr 1.5fr; gap: 16px; margin-top: 64px; }
+ .ev-outcomes::before { content: ""; position: absolute; left: 20%; right: 30%; top: -24px; height: 23px; border: 1px solid var(--text-muted); border-bottom: 0; }
+@@ -43,36 +43,48 @@
+ .ev-outcomes strong { font: 400 1rem/1.4 var(--mono); letter-spacing: 2px; text-transform: uppercase; }
+ .ev-pass strong { color: var(--ok); }
+ .ev .ev-human { border: 1px solid var(--text); border-top: 4px solid var(--accent); }
+-.ev-human strong { color: var(--text); font-size: 1.375rem; }
+-.ev .ev-rule { max-width: 70ch; margin-top: 32px; color: var(--text); line-height: 1.6; }
++.ev-human strong { color: var(--text); font-size: var(--fs-18); }
++.ev .ev-rule { max-width: 70ch; margin-top: 32px; color: var(--text); font-size: var(--fs-14); line-height: 1.6; }
+ 
+ .ev-limits { display: grid; grid-template-columns: 1fr 3fr; gap: 24px; padding: 24px clamp(20px, 4vw, 48px); border: 1px solid var(--rule); border-top: 0; }
+ .ev-limits h3 { color: var(--accent); }
+-.ev-limits p { max-width: 70ch; color: var(--text); line-height: 1.6; }
++.ev-limits p { max-width: 70ch; color: var(--text); font-size: var(--fs-14); line-height: 1.6; }
+ 
+ .ev-footer { padding: 0 24px 24px; }
+-.ev-wrap { position: relative; width: min(1280px, 100%); margin: 0 auto; padding-top: 56px; }
++.ev-wrap { position: relative; width: min(1280px, 100%); margin: 0 auto; padding-top: 40px; }
+ .ev-wrap::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: rgba(255,255,255,.12); transform-origin: left; }
+-.ev-pillars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 48px 0 80px; }
++.ev-pillars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 24px 0 40px; }
+ .ev-pillars > div { padding: 0 32px; border-left: 1px solid var(--rule); }
+ .ev-pillars > div:first-child { padding-left: 0; border-left: 0; }
+-.ev-pillars span { display: block; font: 400 4rem/1 var(--font-display); color: var(--text-muted); opacity: .6; }
+-.ev-pillars h2 { margin: 32px 0 12px; font: 600 1.75rem/1.2 var(--font-display); color: var(--text); }
+-.ev-pillars p { color: var(--text-muted); line-height: 1.6; }
++.ev-pillars span { display: block; font: 400 var(--fs-24)/1 var(--font-display); color: var(--text-muted); opacity: .6; }
++.ev-pillars h2 { margin: 16px 0 8px; font: 600 var(--fs-18)/1.3 var(--font-display); color: var(--text); }
++.ev-pillars p { font-size: var(--fs-14); color: var(--text-muted); line-height: 1.6; }
+ .ev-sign { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 24px; border-top: 1px solid var(--rule); }
+-.ev-sign strong { color: var(--text); font: 600 1.5rem var(--font-display); }
++.ev-sign strong { color: var(--text); font: 600 var(--fs-20) var(--font-display); }
+ .ev-sign span { color: var(--text-muted); font-size: .875rem; }
+ 
+-/* Motion: hidden only once armed by script */
+-.armed .ev-state, .armed .ev-limits, .armed .ev-checks li, .armed .ev-outcomes, .armed .ev-pillars > div, .armed .ev-sign { transition: opacity .6s var(--out) var(--d, 0ms), translate .6s var(--out) var(--d, 0ms); }
++/* Motion: spring easings come from lib/spring.ts. Hidden only once armed by script. */
++.ev-title .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .14em; margin-bottom: -.14em; }
++.ev-title .w > span { display: inline-block; }
++.armed .ev-title .w > span, .armed .ev-state, .armed .ev-limits, .armed .ev-pillars > div, .armed .ev-sign, .armed .ev-head :is(.ev-sub, .ev-mono) {
++  transition: opacity var(--soft-t, .6s) var(--soft, cubic-bezier(.16,1,.3,1)) var(--d, 0ms), translate var(--settle-t, .6s) var(--settle, cubic-bezier(.16,1,.3,1)) var(--d, 0ms); }
++.ev-title .w:nth-of-type(2) { --d: 50ms; } .ev-title .w:nth-of-type(3) { --d: 100ms; } .ev-title .w:nth-of-type(4) { --d: 150ms; } .ev-title .w:nth-of-type(5) { --d: 200ms; } .ev-title .w:nth-of-type(n+6) { --d: 250ms; }
++.ev-title .w > span { transition-delay: var(--d); }
++.armed .ev-head:not([data-in]) .ev-title .w > span { translate: 0 115%; }
++.armed .ev-head:not([data-in]) :is(.ev-sub, .ev-mono) { opacity: 0; translate: 0 12px; }
+ .armed .ev-state:not([data-in]) { opacity: 0; translate: -24px 0; }
+-.armed .ev-limits:not([data-in]), .armed [data-anim]:not([data-in]) :is(.ev-checks li, .ev-outcomes), .armed [data-anim]:not([data-in]) :is(.ev-pillars > div, .ev-sign) { opacity: 0; translate: 0 16px; }
+-.armed svg :is(circle, path) { transition: stroke-dashoffset .9s var(--out) calc(var(--d, 0ms) + 150ms); }
++.armed .ev-limits:not([data-in]), .armed [data-anim]:not([data-in]) :is(.ev-pillars > div, .ev-sign) { opacity: 0; translate: 0 16px; }
++.armed svg :is(circle, path) { transition: stroke-dashoffset var(--soft-t, .6s) var(--soft, ease-out) calc(var(--d, 0ms) + 150ms); }
+ .armed .is-confirmed circle, .armed .is-missing circle, .armed svg path { stroke-dasharray: 1; }
+-.armed [data-anim]:not([data-in]) :is(.is-confirmed circle, .is-missing circle, svg path), .armed .ev-state:not([data-in]) :is(path, circle) { stroke-dashoffset: 1; }
+-.armed .ev-checks li::after { transition: transform .25s linear calc(var(--d) + 150ms); }
+-.armed .ev-gate:not([data-in]) li::after { transform: scale(0); }
+-.armed .ev-wrap::before { transition: transform .9s var(--out); }
++.armed .ev-state:not([data-in]) :is(path, circle) { stroke-dashoffset: 1; }
++.armed .ev-state svg { transition: scale var(--pop-t, .3s) var(--pop, ease-out) var(--d, 0ms); }
++.armed .ev-state:not([data-in]) svg { scale: .6; }
++@media (hover: hover) { .armed .ev-state[data-in]:hover svg { scale: 1.12; transition-delay: 0ms; } }
++/* gate: everything follows --p, the spring-smoothed scroll position (1 when motion is off) */
++.ev-checks li > :is(span, strong, i) { opacity: clamp(.001, calc(var(--p, 1) * 5 - var(--i)), 1); }
++.ev-checks li::after { transform: scaleX(clamp(0, calc(var(--p, 1) * 5 - var(--i) - .3), 1)); }
++.ev-outcomes { opacity: clamp(0, calc(var(--p, 1) * 5 - 4), 1); translate: 0 calc((1 - clamp(0, var(--p, 1) * 5 - 4, 1)) * 16px); }
++.armed .ev-wrap::before { transition: transform var(--soft-t, .9s) var(--soft, ease-out); }
+ .armed .ev-wrap:not([data-in])::before { transform: scaleX(0); }
+ 
+ @media (max-width: 1023px) {
+@@ -89,7 +101,7 @@
+   .ev .ev-checks, .ev-outcomes { grid-template-columns: minmax(0, 1fr); }
+   .ev-checks li { padding: 0 0 28px 32px; }
+   .ev-checks i { position: absolute; left: 0; top: 3px; }
+-  .ev-checks li::after { top: 16px; bottom: 0; left: 6px; right: auto; width: 1px; height: auto; }
++  .ev-checks li::after { transform: scaleY(clamp(0, calc(var(--p, 1) * 5 - var(--i) - .3), 1)); transform-origin: top; top: 16px; bottom: 0; left: 6px; right: auto; width: 1px; height: auto; }
+   .ev-checks span { margin: 0 0 2px; }
+   .ev-outcomes { margin-top: 12px; }
+   .ev-outcomes::before { display: none; }
+diff --git a/frontend/src/lib/spring.ts b/frontend/src/lib/spring.ts
+new file mode 100644
+index 0000000..01e1d67
+--- /dev/null
++++ b/frontend/src/lib/spring.ts
+@@ -0,0 +1,52 @@
++/** Spring presets from the d3motion-pro skill: [stiffness, damping], mass 1. */
++export const SPRINGS = { soft: [260, 24], settle: [280, 22], pop: [520, 16] } as const;
++
++/** Exposes each spring as a CSS `linear()` easing plus its settle time, so CSS transitions move like springs. */
++export function setSpringVars(el: HTMLElement) {
++  if (!CSS.supports('transition-timing-function', 'linear(0, 0.5, 1)')) return; // CSS falls back to a cubic-bezier
++  Object.entries(SPRINGS).forEach(([name, [k, c]]) => {
++    const decay = c / 2;
++    const wd = Math.sqrt(k - decay * decay); // all presets are underdamped
++    const seconds = Math.log(1000) / decay;
++    const points = Array.from({ length: 41 }, (_, i) => {
++      const t = (i / 40) * seconds;
++      return i === 40 ? 1 : +(1 - Math.exp(-decay * t) * (Math.cos(wd * t) + (decay / wd) * Math.sin(wd * t))).toFixed(4);
++    });
++    el.style.setProperty(`--${name}`, `linear(${points.join(',')})`);
++    el.style.setProperty(`--${name}-t`, `${Math.round(seconds * 1000)}ms`);
++  });
++}
++
++/** Writes `--p` (0 to 1) on `el` as it scrolls up the viewport, smoothed by a spring. Never runs backwards. */
++export function scrollSpring(el: HTMLElement) {
++  const [k, c] = SPRINGS.soft;
++  let target = 0, value = 0, speed = 0, frame = 0, last = 0;
++  const tick = (now: number) => {
++    const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60;
++    last = now;
++    speed += (k * (target - value) - c * speed) * dt;
++    value += speed * dt;
++    const done = Math.abs(target - value) < 0.001 && Math.abs(speed) < 0.01;
++    el.style.setProperty('--p', String(done ? target : Math.min(1, value)));
++    frame = done ? 0 : requestAnimationFrame(tick);
++    if (done) last = 0;
++  };
++  const read = () => {
++    const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
++    const raw = atEnd ? 1 : (window.innerHeight * 0.9 - el.getBoundingClientRect().top) / (window.innerHeight * 0.6);
++    const next = Math.min(1, Math.max(target, raw));
++    if (next === target) return;
++    target = next;
++    frame ||= requestAnimationFrame(tick);
++  };
++  el.style.setProperty('--p', '0');
++  window.addEventListener('scroll', read, { passive: true });
++  window.addEventListener('resize', read);
++  read();
++  return () => {
++    cancelAnimationFrame(frame);
++    window.removeEventListener('scroll', read);
++    window.removeEventListener('resize', read);
++    el.style.removeProperty('--p');
++  };
++}

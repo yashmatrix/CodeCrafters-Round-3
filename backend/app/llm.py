@@ -180,8 +180,10 @@ async def _call_anthropic(client: httpx.AsyncClient, text: str, project_type: st
         },
         json={
             "model": model,
-            "max_tokens": 2000,
-            "temperature": 0.1,
+            # No sampling parameters: Claude Haiku 5.5 rejects them with a 400.
+            # It thinks by default and thinking counts toward max_tokens.
+            "max_tokens": 4096,
+            "output_config": {"effort": "low"},
             "system": system or SYSTEM_PROMPT,
             "messages": [{"role": "user", "content": _user_payload(text, project_type)}],
         },
@@ -211,7 +213,7 @@ async def _call_openai(client: httpx.AsyncClient, text: str, project_type: str |
 
 
 async def _call_gemini(client: httpx.AsyncClient, text: str, project_type: str | None, system: str | None = None) -> tuple[str, str]:
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     base = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
     response = await client.post(
         f"{base}/models/{model}:generateContent",
@@ -277,6 +279,7 @@ async def decompose_with_llm(text: str, deliverable: str) -> list[dict[str, Any]
     """Unapproved suggestions for a deliverable the estimator cannot match. None on failure."""
     provider = _provider()
     if provider is None:
+        logger.warning("AI breakdown skipped: no API key in the backend environment")
         return None
     call = {"anthropic": _call_anthropic, "openai": _call_openai, "gemini": _call_gemini}[provider]
     try:
@@ -289,5 +292,7 @@ async def decompose_with_llm(text: str, deliverable: str) -> list[dict[str, Any]
                 out.append({"name": str(m["name"])[:80], "reason": str(m.get("reason", ""))[:300],
                             "min": low, "likely": likely, "max": high})
         return out or None
-    except Exception:  # any provider or format failure leaves the item unpriced
+    except Exception as exc:  # any provider or format failure leaves the item unpriced
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        logger.warning("AI breakdown failed (%s, provider=%s)", f"http_{status}" if status else type(exc).__name__, provider)
         return None

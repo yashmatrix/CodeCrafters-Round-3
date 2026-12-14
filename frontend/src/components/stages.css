@@ -167,3 +167,6 @@ html::-webkit-scrollbar { display: none; }
   .how-track, .how-stage { height: auto; }
   .how-stage { position: static; }
 }
+
+/* Frosted nav once the hero has scrolled past */
+.top-nav:not(.over-hero) { background: rgba(10,10,12,.62); -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); border-bottom: 1px solid rgba(255,255,255,.1); }

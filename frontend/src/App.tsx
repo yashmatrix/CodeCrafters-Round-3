@@ -14,7 +14,9 @@ import MessageDialog, { type Channel } from './components/MessageDialog';
 import { analyzeRequest, applyReply } from './lib/api';
 import HeroBackground from './components/HeroBackground';
 import HowItWorks from './components/HowItWorks';
-import StatusBadge from './components/StatusBadge';
+import SplitWords from './components/SplitWords';
+import CountUp from './components/CountUp';
+import EvidenceGuide, { SiteFooter } from './components/EvidenceGuide';
 import StageNav, { type NextStep, type Stage, type StageEntry } from './components/StageNav';
 import type {
   AnalyzeResponse,
@@ -678,7 +680,7 @@ function App() {
           <HeroBackground />
           <div className="hero-inner">
             <div className="hero-copy">
-              <h1>Turn a <mark className="hero-mark">vague</mark> client request into a brief you can check.</h1>
+              <h1 className="split"><SplitWords text="Turn a" /> <span className="w"><span><mark className="hero-mark">vague</mark></span></span> <SplitWords text="client request into a brief you can check." /></h1>
               <p className="hero-lede">Paste what the client wrote. Every point comes back as Confirmed, Unclear or Missing, with their own words beside it. Anything doubtful waits for a person to decide.</p>
               <div className="hero-actions">
                 <a className="primary-button" href="#app">Paste a request</a>
@@ -704,7 +706,7 @@ function App() {
         <section className="card input-card">
           <div className="section-heading-row">
             <div>
-              <h2>Paste one project request</h2>
+              <h2 className="split"><SplitWords text="Paste one project request" /></h2>
               <p className="muted">English or mixed Hinglish, up to 4,000 characters. No account needed.</p>
             </div>
           </div>
@@ -767,11 +769,11 @@ function App() {
                 ))}
               </div>
               <div className="score-grid">
-                <div><strong>{result.score.confirmed} of {result.score.total}</strong><span>Clear</span></div>
-                <div><strong>{result.score.vague_terms}</strong><span>Vague terms</span></div>
-                <div><strong>{result.score.conflicts}</strong><span>Conflicts</span></div>
-                <div><strong>{result.score.flagged}</strong><span>Flagged for review</span></div>
-                <div><strong>{result.score.undecided}</strong><span>Undecided items</span></div>
+                <div><strong><CountUp value={result.score.confirmed} /> of {result.score.total}</strong><span>Clear</span></div>
+                <div><strong><CountUp value={result.score.vague_terms} /></strong><span>Vague terms</span></div>
+                <div><strong><CountUp value={result.score.conflicts} /></strong><span>Conflicts</span></div>
+                <div><strong><CountUp value={result.score.flagged} /></strong><span>Flagged for review</span></div>
+                <div><strong><CountUp value={result.score.undecided} /></strong><span>Undecided items</span></div>
               </div>
               <p className="gate-row">Checked in three passes: {result.quote_gate.replace(/\.$/, '')}, then interpretation, then the {result.project_type} checklist.</p>
               {result.notice && <p className="engine-notice">{result.notice}</p>}
@@ -988,27 +990,11 @@ function App() {
 
         <section id="how" className="how-section">
           <HowItWorks />
-          <section className="card label-guide">
-            <h2>How every point is labelled</h2>
-            <div className="label-guide-grid">
-              <div><StatusBadge status="Confirmed" /><p>Stated clearly in the request. Quote shown. No review flag.</p></div>
-              <div><StatusBadge status="Unclear" /><p>Stated, but vague, conditional, negated or in conflict. Quote shown. Review badge where interpretation is uncertain.</p></div>
-              <div><StatusBadge status="Missing" /><p>An important decision the request does not settle. No quote. Becomes a client question.</p></div>
-            </div>
-            <div className="confirmation-rule"><strong>Confirmation rule.</strong> An item can reach Confirmed automatically only if its quote is verified, it carries no review flag, and its polarity and condition are unambiguous. Anything else goes to a person, never to automatic confirmation.</div>
-            <p className="muted known-limits">Known limits: cue-word rules cannot understand every sentence, so the tool errs towards flagging. A false flag costs one click; a false Confirmed can cost a client dispute.</p>
-          </section>
+          <EvidenceGuide />
         </section>
       </main>
 
-      <footer className="site-footer">
-        <div className="footer-grid">
-          <div><h3>Responsible design</h3><p>No accounts or database. Requests are processed by your backend and are not saved by this app. If an LLM key is configured, request text is also sent to that configured model provider.</p></div>
-          <div><h3>Human oversight</h3><p>AI output may be wrong. The tool drafts; you decide. Suggested defaults are suggestions, never facts.</p></div>
-          <div><h3>Out of scope</h3><p>Prices, contracts, project management, logins and payments. BriefReady solves the moment before work begins.</p></div>
-        </div>
-        <div className="footer-bottom"><span>BriefReady</span><span>Evidence before label. Never an assumption presented as fact.</span></div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
